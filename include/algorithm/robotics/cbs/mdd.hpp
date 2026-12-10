@@ -21,6 +21,29 @@
 
 namespace pllee4::graph {
 
+/**
+ * @brief Builds the free-cell grid indexed as free[x][y].
+ *
+ * @param width Grid columns.
+ * @param height Grid rows.
+ * @param obstacles Blocked cells.
+ */
+[[nodiscard]] std::vector<std::vector<bool>> BuildFreeGrid(
+    int width, int height, const std::vector<Coordinate> &obstacles);
+
+/**
+ * @brief BFS distance from every cell to `goal`, indexed as distance[x][y].
+ *
+ * Depends only on the static map and the goal, so it is computed once per
+ * agent and reused by every MDD (as CBSH2-RTC's my_heuristic). Unreachable
+ * cells hold std::numeric_limits<int>::max().
+ *
+ * @param free Free-cell grid indexed as free[x][y], see BuildFreeGrid.
+ * @param goal Agent's goal cell.
+ */
+[[nodiscard]] std::vector<std::vector<int>> ComputeHeuristic(
+    const std::vector<std::vector<bool>> &free, const Coordinate &goal);
+
 class MDD {
  public:
   /**
@@ -33,19 +56,18 @@ class MDD {
    * Backward pass: removes cells that have no valid transition to a
    * surviving cell at the next level.
    *
-   * @param width Grid columns.
-   * @param height Grid rows.
-   * @param obstacles Blocked cells.
+   * @param free Free-cell grid indexed as free[x][y], see BuildFreeGrid.
+   * @param heuristic Distance to `goal`, see ComputeHeuristic.
    * @param start Agent's start cell.
    * @param goal Agent's goal cell.
    * @param constraints All constraints from root to this CT node.
    * @param agent Agent index (for ConstraintTable dual behaviour).
    * @param optimal_cost The agent's current path cost (path.size() - 1).
    */
-  MDD(int width, int height, const std::vector<Coordinate> &obstacles,
-      const Coordinate &start, const Coordinate &goal,
-      const std::vector<Constraint> &constraints, int agent,
-      int optimal_cost);
+  MDD(const std::vector<std::vector<bool>> &free,
+      const std::vector<std::vector<int>> &heuristic, const Coordinate &start,
+      const Coordinate &goal, const std::vector<Constraint> &constraints,
+      int agent, int optimal_cost);
 
   /** @brief Number of cells at this timestep in the MDD. */
   [[nodiscard]] int GetWidth(int timestep) const;

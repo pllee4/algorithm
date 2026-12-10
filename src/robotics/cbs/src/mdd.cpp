@@ -39,10 +39,20 @@ constexpr std::array<int, 4> kDy = {0, 0, 1, -1};
   }
   return neighbors;
 }
+}  // namespace
 
-[[nodiscard]] std::vector<std::vector<int>> ComputeHeuristic(
-    int width, int height, const std::vector<std::vector<bool>> &free,
-    const Coordinate &goal) {
+std::vector<std::vector<bool>> BuildFreeGrid(
+    int width, int height, const std::vector<Coordinate> &obstacles) {
+  auto free =
+      std::vector<std::vector<bool>>(width, std::vector<bool>(height, true));
+  for (const auto &obstacle : obstacles) free[obstacle.x][obstacle.y] = false;
+  return free;
+}
+
+std::vector<std::vector<int>> ComputeHeuristic(
+    const std::vector<std::vector<bool>> &free, const Coordinate &goal) {
+  const int width = static_cast<int>(free.size());
+  const int height = free.empty() ? 0 : static_cast<int>(free.front().size());
   auto distance = std::vector<std::vector<int>>(
       width, std::vector<int>(height, kUnreachable));
   if (!free[goal.x][goal.y]) return distance;
@@ -60,18 +70,16 @@ constexpr std::array<int, 4> kDy = {0, 0, 1, -1};
   }
   return distance;
 }
-}  // namespace
 
-MDD::MDD(int width, int height, const std::vector<Coordinate> &obstacles,
+MDD::MDD(const std::vector<std::vector<bool>> &free,
+         const std::vector<std::vector<int>> &heuristic,
          const Coordinate &start, const Coordinate &goal,
          const std::vector<Constraint> &constraints, int agent,
          int optimal_cost) {
-  auto free =
-      std::vector<std::vector<bool>>(width, std::vector<bool>(height, true));
-  for (const auto &obstacle : obstacles) free[obstacle.x][obstacle.y] = false;
+  const int width = static_cast<int>(free.size());
+  const int height = free.empty() ? 0 : static_cast<int>(free.front().size());
 
   const auto constraint_table = ConstraintTable(constraints, goal, agent);
-  const auto heuristic = ComputeHeuristic(width, height, free, goal);
 
   // Forward pass: generate all reachable cells at each timestep.
   levels_.resize(optimal_cost + 1);

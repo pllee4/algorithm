@@ -19,12 +19,12 @@ namespace pllee4::graph {
 
 CBS::CBS(int width, int height, const std::vector<Coordinate> &obstacles,
          const std::vector<Agent> &agents)
-    : width_(width),
-      height_(height),
-      obstacles_(obstacles),
+    : free_(BuildFreeGrid(width, height, obstacles)),
       agents_(agents),
       planners_(agents.size()) {
+  heuristics_.reserve(agents.size());
   for (int i = 0; i < static_cast<int>(agents.size()); ++i) {
+    heuristics_.push_back(ComputeHeuristic(free_, agents[i].goal));
     planners_[i].SetMapStorageSize(width, height);
     planners_[i].SetOccupiedGrid(obstacles);
     planners_[i].SetStartAndDestination(agents[i].start, agents[i].goal);
@@ -80,8 +80,9 @@ void CBS::ClassifyConflicts(std::vector<Conflict> &conflicts,
 
     if (mdds.find(agent) == mdds.end()) {
       const int cost = static_cast<int>(path.size()) - 1;
-      mdds.try_emplace(agent, MDD(width_, height_, obstacles_, agents_[agent].start,
-                       agents_[agent].goal, all_constraints, agent, cost));
+      mdds.try_emplace(agent, MDD(free_, heuristics_[agent],
+                                  agents_[agent].start, agents_[agent].goal,
+                                  all_constraints, agent, cost));
     }
     const auto &mdd = mdds.at(agent);
 

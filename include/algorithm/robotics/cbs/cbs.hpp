@@ -84,11 +84,10 @@ class CBS {
       const Solution &parent_solution,
       const std::vector<Constraint> &new_constraints) const;
 
-  int width_;
-  int height_;
-  std::vector<Coordinate> obstacles_;
+  std::vector<std::vector<bool>> free_;
   std::vector<Agent> agents_;
   std::vector<SpaceTimeAstar> planners_;
+  std::vector<std::vector<std::vector<int>>> heuristics_;
 };
 
 }  // namespace pllee4::graph
