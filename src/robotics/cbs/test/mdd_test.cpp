@@ -171,3 +171,85 @@ TEST(MDD, HeuristicIsBfsDistanceAroundObstacles) {
   EXPECT_EQ(heuristic[0][0], 4);
   EXPECT_EQ(heuristic[1][0], std::numeric_limits<int>::max());
 }
+
+// ---- edges ----
+
+TEST(MDD, ChildrenFollowTheOnlyPath) {
+  auto mdd = BuildMDD(3, 1, {}, Coordinate{0, 0}, Coordinate{2, 0}, {}, 0, 2);
+  ASSERT_EQ(mdd.GetNumLevels(), 3);
+  EXPECT_EQ(mdd.GetChildren(0, 0), std::vector<int>{0});
+  EXPECT_EQ(mdd.GetChildren(1, 0), std::vector<int>{0});
+  EXPECT_TRUE(mdd.GetChildren(2, 0).empty());
+}
+
+TEST(MDD, ChildrenIncludeWaitWhenSlack) {
+  // cost 2 for a 1-step move: wait-then-move or move-then-wait
+  auto mdd = BuildMDD(2, 1, {}, Coordinate{0, 0}, Coordinate{1, 0}, {}, 0, 2);
+  ASSERT_EQ(mdd.GetWidth(1), 2);
+  EXPECT_EQ(mdd.GetChildren(0, 0).size(), 2);
+}
+
+// ---- SyncMDDs ----
+
+TEST(SyncMDDs, CrossingAtCenterIsDependent) {
+  // 3x3, both forced through (1,1) at t=1 by a straight cost-2 route.
+  auto mdd1 = BuildMDD(3, 3, {Coordinate{0, 0}, Coordinate{2, 0},
+                              Coordinate{0, 2}, Coordinate{2, 2}},
+                       Coordinate{0, 1}, Coordinate{2, 1}, {}, 0, 2);
+  auto mdd2 = BuildMDD(3, 3, {Coordinate{0, 0}, Coordinate{2, 0},
+                              Coordinate{0, 2}, Coordinate{2, 2}},
+                       Coordinate{1, 0}, Coordinate{1, 2}, {}, 1, 2);
+  EXPECT_FALSE(SyncMDDs(mdd1, mdd2));
+}
+
+TEST(SyncMDDs, ParallelRowsAreIndependent) {
+  auto mdd1 = BuildMDD(3, 2, {}, Coordinate{0, 0}, Coordinate{2, 0}, {}, 0, 2);
+  auto mdd2 = BuildMDD(3, 2, {}, Coordinate{0, 1}, Coordinate{2, 1}, {}, 1, 2);
+  EXPECT_TRUE(SyncMDDs(mdd1, mdd2));
+}
+
+TEST(SyncMDDs, HeadOnSwapIsDependent) {
+  auto mdd1 = BuildMDD(2, 1, {}, Coordinate{0, 0}, Coordinate{1, 0}, {}, 0, 1);
+  auto mdd2 = BuildMDD(2, 1, {}, Coordinate{1, 0}, Coordinate{0, 0}, {}, 1, 1);
+  EXPECT_FALSE(SyncMDDs(mdd1, mdd2));
+}
+
+TEST(SyncMDDs, NonCardinalButStillIndependent) {
+  // 3x3 open grid, both agents have several optimal paths and can dodge.
+  auto mdd1 = BuildMDD(3, 3, {}, Coordinate{0, 0}, Coordinate{2, 2}, {}, 0, 4);
+  auto mdd2 = BuildMDD(3, 3, {}, Coordinate{2, 0}, Coordinate{0, 2}, {}, 1, 4);
+  EXPECT_TRUE(SyncMDDs(mdd1, mdd2));
+}
+
+TEST(SyncMDDs, ParkedAgentBlocksTheOther) {
+  // 3x1 corridor. Agent 1 parks on (1,0) at t=0; agent 0 must cross it.
+  auto mdd1 = BuildMDD(3, 1, {}, Coordinate{0, 0}, Coordinate{2, 0}, {}, 0, 2);
+  auto mdd2 = BuildMDD(3, 1, {}, Coordinate{1, 0}, Coordinate{1, 0}, {}, 1, 0);
+  EXPECT_FALSE(SyncMDDs(mdd1, mdd2));
+  EXPECT_FALSE(SyncMDDs(mdd2, mdd1));
+}
+
+TEST(SyncMDDs, EmptyMDDIsDependent) {
+  // cost 1 is too short to cross a 3-cell corridor
+  auto mdd1 = BuildMDD(3, 1, {}, Coordinate{0, 0}, Coordinate{2, 0}, {}, 0, 1);
+  auto mdd2 = BuildMDD(3, 2, {}, Coordinate{0, 1}, Coordinate{1, 1}, {}, 1, 1);
+  EXPECT_FALSE(SyncMDDs(mdd1, mdd2));
+}
+
+TEST(SyncMDDs, NonSingletonButDependent) {
+  // 5x1 corridor. Agent 1 parks on (2,0). Agent 0 crosses it with one wait
+  // of slack, so its MDD is wide around the conflict, yet every path of
+  // either cost collides: dependent although not cardinal.
+  auto mdd1 = BuildMDD(5, 1, {}, Coordinate{0, 0}, Coordinate{4, 0}, {}, 0, 5);
+  auto mdd2 = BuildMDD(5, 1, {}, Coordinate{2, 0}, Coordinate{2, 0}, {}, 1, 0);
+  ASSERT_GT(mdd1.GetWidth(2), 1);
+  EXPECT_FALSE(SyncMDDs(mdd1, mdd2));
+}
+
+TEST(SyncMDDs, WaitingForTheOtherToLeaveIsIndependent) {
+  // 3x2 grid. Agent 1 starts on (1,0), in agent 0's row, and steps down to
+  // (1,1). Agent 0 can wait at (0,0) and cross after it has left.
+  auto mdd1 = BuildMDD(3, 2, {}, Coordinate{0, 0}, Coordinate{2, 0}, {}, 0, 3);
+  auto mdd2 = BuildMDD(3, 2, {}, Coordinate{1, 0}, Coordinate{1, 1}, {}, 1, 1);
+  EXPECT_TRUE(SyncMDDs(mdd1, mdd2));
+}

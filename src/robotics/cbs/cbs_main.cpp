@@ -6,7 +6,9 @@
  *
  * Usage:
  *   cbs_main -m <map> -a <agents> -k <num_agents> [-o output] [-p paths]
- *            [-t cutoff_sec] [-s screen]
+ *            [-t cutoff_sec] [-s screen] [--heuristics Zero|CG|DG|WDG]
+ *            [--prioritizingConflicts 0|1] [--bypass 0|1]
+ *            [--corridorReasoning None|GC] [--rectangleReasoning None|RM]
  *
  * Copyright (c) 2026 Pin Loon Lee (pllee4)
  */
@@ -31,6 +33,7 @@ struct Options {
   int num_agents{0};
   int cutoff_sec{60};
   int screen{1};
+  CBSOptions cbs;
 };
 
 void PrintUsage(const char *prog) {
@@ -42,7 +45,13 @@ void PrintUsage(const char *prog) {
       << "  -o, --output <file>    output CSV for results\n"
       << "  -p, --outputPaths <f>  output file for paths\n"
       << "  -t, --cutoffTime <s>   cutoff in seconds (default 60)\n"
-      << "  -s, --screen <0|1|2>   verbosity (default 1)\n";
+      << "  -s, --screen <0|1|2>   verbosity (default 1)\n"
+      << "  --heuristics <h>       Zero, CG, DG or WDG (default WDG)\n"
+      << "  --prioritizingConflicts <0|1>  MDD conflict classification "
+         "(default 1)\n"
+      << "  --bypass <0|1>         bypass conflicts (default 1)\n"
+      << "  --corridorReasoning <r>  None or GC (default GC)\n"
+      << "  --rectangleReasoning <r> None or RM (default RM)\n";
 }
 
 bool ParseArgs(int argc, char **argv, Options &opts) {
@@ -65,6 +74,42 @@ bool ParseArgs(int argc, char **argv, Options &opts) {
       opts.cutoff_sec = std::atoi(argv[++i]);
     else if (match("-s", "--screen") && i + 1 < argc)
       opts.screen = std::atoi(argv[++i]);
+    else if (match("--heuristics", "--heuristics") && i + 1 < argc) {
+      const std::string h = argv[++i];
+      if (h == "Zero")
+        opts.cbs.heuristic = HeuristicType::kZero;
+      else if (h == "CG")
+        opts.cbs.heuristic = HeuristicType::kCG;
+      else if (h == "DG")
+        opts.cbs.heuristic = HeuristicType::kDG;
+      else if (h == "WDG")
+        opts.cbs.heuristic = HeuristicType::kWDG;
+      else {
+        std::cerr << "Unknown heuristics: " << h << '\n';
+        return false;
+      }
+    } else if (match("--prioritizingConflicts", "--prioritizingConflicts") &&
+               i + 1 < argc)
+      opts.cbs.prioritize_conflicts = std::atoi(argv[++i]) != 0;
+    else if (match("--bypass", "--bypass") && i + 1 < argc)
+      opts.cbs.bypass = std::atoi(argv[++i]) != 0;
+    else if (match("--corridorReasoning", "--corridorReasoning") &&
+             i + 1 < argc) {
+      const std::string r = argv[++i];
+      if (r != "None" && r != "GC") {
+        std::cerr << "Unknown corridorReasoning: " << r << '\n';
+        return false;
+      }
+      opts.cbs.corridor_reasoning = (r == "GC");
+    } else if (match("--rectangleReasoning", "--rectangleReasoning") &&
+               i + 1 < argc) {
+      const std::string r = argv[++i];
+      if (r != "None" && r != "RM") {
+        std::cerr << "Unknown rectangleReasoning: " << r << '\n';
+        return false;
+      }
+      opts.cbs.rectangle_reasoning = (r == "RM");
+    }
     else if (match("-h", "--help")) {
       PrintUsage(argv[0]);
       std::exit(0);
@@ -103,7 +148,7 @@ int main(int argc, char **argv) {
 
   // Solve.
   auto cbs = CBS{instance.width(), instance.height(), instance.obstacles(),
-                 instance.agents()};
+                 instance.agents(), opts.cbs};
 
   const auto t0 = std::chrono::steady_clock::now();
   auto result = cbs.Solve(opts.cutoff_sec * 1000);

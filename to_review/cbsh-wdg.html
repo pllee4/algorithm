@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CBSH: DG and WDG</title>
+<meta name="description" content="Pairwise dependency heuristics (DG, WDG) for Conflict-Based Search, with interactive MDD merging, Δ and weighted vertex cover demos.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<!-- Copy of assets/explainer.css for standalone preview. build.py strips it. Do not edit. -->
+<style data-base>
+/*
+ * explainer.css: the single source of truth for how explainer pages look.
+ *
+ * build.py loads this into `@layer base`, below each page's own <style>
+ * (`@layer content`) and the site chrome (`@layer shell`). Pages only add
+ * CSS for their own visualizations; they never restyle what is defined here
+ * and never redefine the core tokens (`build.py --check` flags that).
+ *
+ * A generated page may carry a copy of this file in <style data-base> so it
+ * previews correctly on its own. The build strips that copy and serves this
+ * file instead, so editing this file restyles every page at once.
+ */
+
+/* ── Tokens ─────────────────────────────────────────────────────────── */
+
+:root {
+  --bg: #f2f3f6;  --s: #ffffff; --s2: #e8ebf2; --c: #bcc4d6; --bd: #c8cdd8;
+  --fg: #3a4050;  --dim: #6a7388; --h: #161c28;
+  --blue: #3570c8; --teal: #1a9690; --amber: #c07e24; --rose: #c04460;
+  --violet: #6e5cd8; --green: #38a050; --cyan: #2890b0;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0d14;  --s: #131720; --s2: #1a1f2c; --c: #2e3650; --bd: #252b3e;
+    --fg: #b0b8cc;  --dim: #5e6880; --h: #e0e6f2;
+    --blue: #5b9cf5; --teal: #4ecdc4; --amber: #f0a848; --rose: #e86c8a;
+    --violet: #9b8afb; --green: #6bcf7f; --cyan: #56c8e8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0d14;  --s: #131720; --s2: #1a1f2c; --c: #2e3650; --bd: #252b3e;
+  --fg: #b0b8cc;  --dim: #5e6880; --h: #e0e6f2;
+  --blue: #5b9cf5; --teal: #4ecdc4; --amber: #f0a848; --rose: #e86c8a;
+  --violet: #9b8afb; --green: #6bcf7f; --cyan: #56c8e8;
+  color-scheme: dark;
+}
+
+/* ── Page ───────────────────────────────────────────────────────────── */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  max-width: 1100px;
+  padding: 32px 40px 80px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 .9375rem/1.65 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+
+/* ── Typography ─────────────────────────────────────────────────────── */
+
+h1 {
+  font: 700 clamp(1.4rem, 3vw, 1.9rem)/1.25 var(--mono);
+  letter-spacing: -.03em;
+  color: var(--h);
+  margin-bottom: .35rem;
+}
+
+.sub {
+  font-size: .85rem;
+  color: var(--dim);
+  max-width: 72ch;
+  margin-bottom: 1.5rem;
+}
+
+/* Section header: mono title followed by a hairline. Feeds "On this page". */
+h2 {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font: 600 1rem/1.4 var(--mono);
+  letter-spacing: -.01em;
+  color: var(--h);
+  margin: 2.75rem 0 1rem;
+  scroll-margin-top: 70px;
+}
+h2::after { content: ""; flex: 1; height: 1px; background: var(--bd); }
+
+/* Optional numbered dot: <div class="sec"><div class="sec-d">1</div><h2>…</h2></div>
+   Colour the dot with an inline background, e.g. style="background:var(--teal)". */
+.sec {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin: 2.75rem 0 1rem;
+}
+.sec h2 { flex: 1; margin: 0; }
+.sec .sec-l { display: none; } /* legacy hairline span; h2::after draws it */
+.sec-d {
+  width: 24px; height: 24px;
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--bg);
+  font: 700 .7rem/1 var(--mono);
+}
+
+h3 {
+  font: 600 .875rem/1.4 var(--mono);
+  color: var(--h);
+  margin-bottom: .5rem;
+  scroll-margin-top: 70px;
+}
+
+p { margin-bottom: 1rem; }
+strong { color: var(--h); font-weight: 600; }
+a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+
+code {
+  font-family: var(--mono);
+  font-size: .8em;
+  background: var(--s2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.section-intro, .lead {
+  font-size: .9rem;
+  line-height: 1.7;
+  max-width: 72ch;
+  margin-bottom: 1rem;
+}
+
+/* ── TLDR box ───────────────────────────────────────────────────────── */
+
+.tldr {
+  border-left: 3px solid var(--teal);
+  background: var(--s);
+  border-radius: 0 6px 6px 0;
+  padding: .85rem 1.1rem;
+  margin-bottom: 1.5rem;
+  font-size: .875rem;
+  line-height: 1.65;
+}
+.tldr .cite {
+  display: block;
+  margin-top: .9rem;
+  color: var(--dim);
+}
+
+/* ── Jump pills (in-page links; hidden when the side TOC is visible) ── */
+
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-bottom: 1.5rem;
+}
+.jump a {
+  font: 400 .75rem/1.4 var(--mono);
+  padding: .35rem .7rem;
+  background: var(--s);
+  border: 1px solid var(--bd);
+  border-radius: 5px;
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color .2s, color .2s;
+}
+.jump a:hover { border-color: var(--blue); color: var(--blue); }
+
+/* ── Cards and steppers ─────────────────────────────────────────────── */
+
+.card {
+  background: var(--s);
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.card-body { padding: 18px; }
+.card-title {
+  font: 600 .8rem/1.4 var(--mono);
+  color: var(--h);
+  padding: 12px 18px 0;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--bd);
+  background: var(--s2);
+}
+.bar button {
+  font: 400 .73rem/1.4 var(--mono);
+  padding: 5px 14px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: var(--blue);
+  color: var(--bg);
+  transition: opacity .15s, background .15s;
+}
+.bar button:hover:not(:disabled) { opacity: .85; }
+.bar button:disabled { background: var(--bd); color: var(--dim); cursor: default; opacity: .55; }
+.slab {
+  flex: 1;
+  text-align: center;
+  font: 400 .7rem/1.4 var(--mono);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.desc {
+  font-size: .84rem;
+  line-height: 1.75;
+  padding: 14px 18px;
+  min-height: 70px;
+}
+
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .72rem; color: var(--dim); margin-top: 12px; }
+.legend-i { display: flex; align-items: center; gap: 5px; }
+.ldot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+/* ── Visualizations ─────────────────────────────────────────────────── */
+
+svg text { font-family: var(--mono); }
+.vis { width: 100%; overflow-x: auto; margin: .5rem 0; }
+.vis svg { display: block; margin: 0 auto; max-width: 100%; height: auto; font-family: var(--mono); }
+.graph-wrap { padding: 14px 8px; overflow-x: auto; }
+.graph-wrap svg { display: block; margin: 0 auto; }
+
+/* ── Diagram building blocks ───────────────────────────────────────────
+ * Prefer these over one big SVG: text stays real HTML at readable size and
+ * the layout reflows on narrow screens. Use SVG (inside .fig) only for the
+ * genuinely graphical part, drawn so it renders at >= 1x (labels >= 11px).
+ * Accent colour per element: style="--k:var(--teal)".
+ */
+
+.dg {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: .5rem 0 1.25rem;
+}
+
+.cap { font-size: .8rem; color: var(--dim); text-align: center; margin: 6px 0 0; line-height: 1.5; }
+.mono { font-family: var(--mono); }
+
+/* Level frame with a badge (e.g. HIGH / MID / LOW) */
+.lvl {
+  --k: var(--blue);
+  position: relative;
+  background: var(--s);
+  border: 2px solid var(--k);
+  border-radius: 12px;
+  padding: 44px 14px 14px;
+}
+.lvl-tag {
+  position: absolute; top: 12px; left: 12px;
+  background: var(--k); color: var(--bg);
+  font: 700 .74rem/1 var(--mono);
+  letter-spacing: .03em;
+  padding: 6px 10px;
+  border-radius: 5px;
+}
+
+/* Responsive grid of equal cells */
+.cells { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.cells > .span { grid-column: 1 / -1; }
+
+/* Neutral sub-panel inside a level or box */
+.panel {
+  background: var(--s2);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.panel-t, .box-t {
+  font: 600 .86rem/1.35 var(--mono);
+  color: var(--h);
+  text-align: center;
+  margin-bottom: 10px;
+}
+.panel ul, .node ul { list-style: none; padding: 0; margin: 0; }
+.panel li, .node li { font-size: .82rem; color: var(--dim); line-height: 1.55; }
+
+/* Standalone container card with a title */
+.box { background: var(--s); border: 1px solid var(--bd); border-radius: 10px; padding: 14px 16px; }
+
+/* Vertical connector between stacked blocks, optional label */
+.down {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font: 400 .8rem/1 var(--mono); color: var(--dim);
+}
+.down::before { content: "\2193"; font-size: 1.3rem; color: var(--c); }
+
+/* Coloured node card */
+.node {
+  --k: var(--blue);
+  position: relative;
+  background: var(--s);
+  border: 2px solid var(--k);
+  border-radius: 9px;
+  padding: 12px 14px;
+  text-align: center;
+  min-width: 0;
+}
+.node-t { font: 700 .9rem/1.3 var(--mono); color: var(--k); margin-bottom: 6px; }
+.node-l { font-size: .82rem; color: var(--dim); line-height: 1.55; margin: 0; }
+.node .out { color: var(--k); font-weight: 500; }
+.node.soft { border-width: 1.5px; text-align: left; }
+
+/* Pipeline: one row with arrows when there is room, a column otherwise */
+.flow { display: grid; gap: 28px; grid-template-columns: 1fr; }
+.flow > * { position: relative; }
+.flow > * + *::before {
+  content: "\2193";
+  position: absolute; left: 50%; top: -25px; transform: translateX(-50%);
+  font: 1.2rem/1 var(--mono); color: var(--c);
+}
+@container (min-width: 700px) {
+  .flow { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+  .flow > * + *::before { content: "\2192"; left: -22px; top: 50%; transform: translateY(-50%); }
+}
+
+/* Step cards (numbered by their titles); .counted adds a step number */
+.steps { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); counter-reset: step; }
+.steps.counted > .node { counter-increment: step; }
+.steps.counted > .node::before {
+  content: counter(step);
+  position: absolute; top: -11px; left: 12px;
+  width: 22px; height: 22px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--k); color: var(--bg);
+  font: 700 .72rem/1 var(--mono);
+}
+
+/* Chips: small tinted labels */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chips.center { justify-content: center; }
+.chip {
+  --k: var(--blue);
+  display: inline-flex; flex-direction: column; align-items: center;
+  font: 500 .8rem/1.35 var(--mono);
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--k) 45%, transparent);
+  border-radius: 6px;
+  padding: 5px 10px;
+  text-align: center;
+}
+.chip small { font: 400 .74rem/1.3 var(--sans); color: var(--dim); }
+.chip.lg { font-size: .9rem; font-weight: 600; padding: 8px 18px; border-width: 2px; background: var(--s); }
+.sep { color: var(--c); font: 1rem/1 var(--mono); }
+
+/* Figure wrapper for SVG. .fig-scroll keeps a minimum drawing width
+   (--minw, default 640px) and scrolls sideways on phones instead of
+   shrinking text to nothing. */
+.fig svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: var(--minw, 640px); }
+
+/* ── Small screens ──────────────────────────────────────────────────── */
+
+@media (max-width: 600px) {
+  body { padding: 20px 16px 60px; }
+  .card-body { padding: 12px; }
+  .bar { padding: 6px 10px; gap: 6px; }
+}
+</style>
+<style>
+/* Page-specific visualization styles only (see STYLE.md). */
+.fig-tabs{display:flex;margin-bottom:12px}
+.fig-tabs button{flex:1;padding:8px 10px;font:400 .76rem/1.4 var(--mono);cursor:pointer;
+  border:1px solid var(--bd);background:var(--s2);color:var(--dim)}
+.fig-tabs button:first-child{border-radius:6px 0 0 6px}
+.fig-tabs button:last-child{border-radius:0 6px 6px 0}
+.fig-tabs button+button{border-left:0}
+.fig-tabs button.on{background:var(--blue);color:var(--bg);border-color:var(--blue)}
+
+.sliders{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-bottom:10px;
+  font:400 .78rem/1.4 var(--mono);color:var(--fg)}
+.sliders label{display:flex;align-items:center;gap:8px}
+.sliders input[type=range]{width:160px;accent-color:var(--blue)}
+.sliders output{min-width:2ch;color:var(--h);font-weight:600}
+
+.htbl{width:100%;border-collapse:collapse;font-size:.82rem}
+.htbl th,.htbl td{border-bottom:1px solid var(--bd);padding:7px 10px;text-align:left;vertical-align:top}
+.htbl th{font:600 .76rem/1.4 var(--mono);color:var(--h);background:var(--s2)}
+.htbl td code{white-space:nowrap}
+.htbl .num{font-family:var(--mono);text-align:center}
+.tblwrap{overflow-x:auto}
+
+.stages .chip{opacity:.45}
+.stages .chip.on{opacity:1;--k:var(--amber);background:var(--s);border-width:2px}
+.state{font-family:var(--mono);font-size:.78rem}
+
+details.more{margin-top:12px;border:1px solid var(--bd);border-radius:8px;background:var(--s)}
+details.more>summary{cursor:pointer;padding:10px 14px;font:600 .8rem/1.4 var(--mono);color:var(--h)}
+details.more>div{padding:0 16px 12px;font-size:.84rem;line-height:1.7}
+
+.diffs li{margin-bottom:.45rem;font-size:.84rem;line-height:1.6}
+.ca1{color:var(--blue);font-weight:600}
+.ca2{color:var(--green);font-weight:600}
+.cx{color:var(--rose);font-weight:600}
+.cd{color:var(--amber);font-weight:600}
+.cw{color:var(--violet);font-weight:600}
+.ct{color:var(--teal);font-weight:600}
+</style>
+</head>
+<body>
+
+<h1>Improved Heuristics for CBS: DG and WDG</h1>
+
+<div class="tldr">
+  <strong>TLDR:</strong> CBSH speeds up Conflict-Based Search by giving each constraint-tree node an admissible h-value, but its CG heuristic counts only cardinal conflicts, and the paper proves that one conflict on its own can never justify an h larger than 1.
+  The paper reasons about pairs of agents instead: <strong>DG</strong> adds an edge whenever every cost-minimal path pair of two agents collides (found by merging their MDDs), and <strong>WDG</strong> weights that edge by how much the pair's combined cost must rise (found by solving the two-agent problem).
+  A vertex cover of these graphs (edge-weighted for WDG) is a lower bound on the cost still to be paid, so the h-values stay admissible while growing: WDG ≥ DG ≥ CG.
+  Lazy evaluation and memoization keep the extra work per node small.
+  <span class="cite">Jiaoyang Li, Ariel Felner, Eli Boyarski, Hang Ma, Sven Koenig. University of Southern California · Ben Gurion University of the Negev. <em>IJCAI</em>, 2019, pp. 442–449.<br>
+  <a href="https://doi.org/10.24963/ijcai.2019/63" target="_blank" rel="noopener">doi:10.24963/ijcai.2019/63</a> · <a href="https://github.com/Jiaoyang-Li/CBSH2/blob/master/2019-IJCAI.pdf" target="_blank" rel="noopener">PDF</a> · <a href="https://github.com/Jiaoyang-Li/CBSH2" target="_blank" rel="noopener">Code (CBSH2, authors')</a> · Background: <a href="cbs.html">CBS explainer</a></span>
+</div>
+
+<nav class="jump">
+  <a href="#setting">Conflict types</a>
+  <a href="#cg">CG and its ceiling</a>
+  <a href="#dg">DG</a>
+  <a href="#wdg">WDG</a>
+  <a href="#ewmvc">EWMVC</a>
+  <a href="#runtime">Lazy h + memo</a>
+  <a href="#properties">Properties</a>
+  <a href="#limits">Limitations</a>
+</nav>
+
+<!-- 1 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="setting">
+  <div class="sec-d" style="background:var(--blue)">1</div>
+  <h2>Setting: CT nodes, MDDs and conflict types</h2>
+</div>
+<p class="section-intro">CBS searches a binary <strong>constraint tree</strong> (CT); each node holds constraints, one cost-minimal path per agent, and their summed cost. CBSH orders nodes by <code>f = N.cost + h</code>, so every heuristic below is a lower bound on how much <code>N.cost</code> must still grow. Conflicts are classified with each agent's <strong>MDD</strong> (all its cost-minimal paths, layered by timestep): a conflict is <strong>cardinal</strong> iff the contested vertex is the only MDD node at that level for both agents. Below is the paper's Figure 1.</p>
+
+<div class="card" id="fig1">
+  <div class="card-body">
+    <div class="fig-tabs" role="tablist">
+      <button type="button" class="on" data-v="0">Figure 1 as drawn</button>
+      <button type="button" data-v="1">C1 and A3 blocked</button>
+    </div>
+    <div class="fig fig-scroll" style="--minw:560px"><svg id="fig1-svg" viewBox="0 0 600 252" role="img" aria-label="Grid with two agents and their MDDs"></svg></div>
+    <div class="legend">
+      <div class="legend-i"><div class="ldot" style="background:var(--blue)"></div>a₁ (B1 → C4)</div>
+      <div class="legend-i"><div class="ldot" style="background:var(--green)"></div>a₂ (A2 → D3)</div>
+      <div class="legend-i"><div class="ldot" style="background:var(--rose)"></div>contested vertex B2 at t = 1</div>
+    </div>
+  </div>
+  <div class="desc" id="fig1-desc"></div>
+</div>
+
+<!-- 2 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="cg">
+  <div class="sec-d" style="background:var(--rose)">2</div>
+  <h2>Baseline CG and its ceiling (Theorem 1)</h2>
+</div>
+<p class="section-intro">CBSH's <strong>CG</strong> heuristic builds a conflict graph whose edges are the cardinal conflicts in <code>N.solution</code> and uses the size of its minimum vertex cover (MVC): each edge forces at least one of its two agents to pay at least 1. Theorem 1 shows why per-conflict reasoning cannot do better. Split a conflict at timestep <code>t</code>; if both children have solutions, one of them rises by at most 1. Move the sliders.</p>
+
+<div class="card" id="thm1">
+  <div class="card-body">
+    <div class="sliders">
+      <label>μᵢ (aᵢ's path cost) <input type="range" id="thm-mu" min="1" max="8" value="4"><output id="thm-mu-o">4</output></label>
+      <label>conflict timestep t <input type="range" id="thm-t" min="1" max="10" value="6"><output id="thm-t-o">6</output></label>
+    </div>
+    <div class="fig fig-scroll" style="--minw:520px"><svg id="thm-svg" viewBox="0 0 560 80" role="img" aria-label="Timeline of agent a_i and the conflict"></svg></div>
+    <div class="cells" id="thm-cells"></div>
+  </div>
+  <div class="desc" id="thm-desc"></div>
+</div>
+
+<!-- 3 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="dg">
+  <div class="sec-d" style="background:var(--amber)">3</div>
+  <h2>DG: the pairwise dependency graph</h2>
+</div>
+<p class="section-intro">Agents a<sub>i</sub> and a<sub>j</sub> are <strong>dependent</strong> if <em>all</em> their cost-minimal path pairs under <code>N.constraints</code> conflict, which also covers conflicts in future solutions. The <strong>pairwise dependency graph</strong> G<sub>D</sub> links dependent pairs, and its MVC is the <strong>DG</strong> heuristic. Pairs are sorted into three cases: no conflict (independent, no edge), at least one cardinal conflict (dependent, edge without further work), or only semi-/non-cardinal conflicts (undecided: merge the two MDDs).</p>
+
+<div class="dg">
+  <div class="cells">
+    <div class="node soft" style="--k:var(--dim)"><div class="node-t">(1) No conflict</div><p class="node-l">Paths in <code>N.solution</code> are conflict-free → independent, no edge.</p></div>
+    <div class="node soft" style="--k:var(--amber)"><div class="node-t">(2) ≥ 1 cardinal</div><p class="node-l">Dependent by definition → edge. CG already sees these.</p></div>
+    <div class="node soft" style="--k:var(--violet)"><div class="node-t">(3) Semi / non only</div><p class="node-l">Build the <strong>joint MDD</strong>; dependent iff it is empty.</p></div>
+  </div>
+</div>
+
+<h3>Merging the MDDs of Figure 1</h3>
+<div class="card" id="jmdd">
+  <div class="card-body">
+    <div class="fig fig-scroll" style="--minw:560px"><svg id="jmdd-svg" viewBox="0 0 600 262" role="img" aria-label="Joint MDD built level by level"></svg></div>
+    <div class="legend">
+      <div class="legend-i"><div class="ldot" style="background:var(--s2);border:2px solid var(--amber)"></div>joint state kept</div>
+      <div class="legend-i"><div class="ldot" style="border:2px dashed var(--rose)"></div>conflicting pair, dropped</div>
+    </div>
+  </div>
+  <div class="bar"><button type="button" data-prev>◀ Prev</button><span class="slab"></span><button type="button" data-next>Next ▶</button></div>
+  <div class="desc"></div>
+</div>
+<p class="cap">Only edges between kept states are drawn as solid lines; a dotted line leads to a dropped pair. If the MDDs have different depths, the shallower one is padded with |μ<sub>i</sub> − μ<sub>j</sub>| copies of its goal (agent waiting at its goal).</p>
+
+<p>Each child CT node adds a constraint on one agent, so only that agent's edges need recomputing; the others are copied from the parent. CG already builds MDDs to classify conflicts, so DG's only extra cost is the merging. MVC is solved by the algorithm from CBSH, in O(2<sup>q</sup>|V<sub>D</sub>|) time for an MVC of size q.</p>
+
+<!-- 4 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="wdg">
+  <div class="sec-d" style="background:var(--violet)">4</div>
+  <h2>WDG: weighting each dependency by Δ<sub>ij</sub></h2>
+</div>
+<p class="section-intro">DG knows <em>whether</em> a pair must pay, not <em>how much</em>. Let <strong>Δ<sub>ij</sub></strong> be the minimum cost of conflict-free paths for a<sub>i</sub> and a<sub>j</sub> under <code>N.constraints</code> minus their cost in <code>N.solution</code>. The <strong>weighted pairwise dependency graph</strong> G<sub>WD</sub> puts Δ<sub>ij</sub> on each edge, found by solving the two-agent MAPF problem with CBSH. The paper's Figure 2 shows a pair with Δ<sub>12</sub> = 4.</p>
+
+<div class="card" id="fig2">
+  <div class="card-body">
+    <div class="fig" style="max-width:480px;margin:0 auto"><svg id="fig2-svg" viewBox="0 0 330 196" role="img" aria-label="Corridor instance from Figure 2"></svg></div>
+    <div class="chips center" id="fig2-chips"></div>
+  </div>
+  <div class="bar"><button type="button" data-prev>◀ Prev</button><span class="slab"></span><button type="button" data-next>Next ▶</button></div>
+  <div class="desc"></div>
+</div>
+
+<h3>Root h-values on the paper's two examples</h3>
+<div class="tblwrap">
+<table class="htbl">
+  <tr><th>Instance</th><th>Root cost</th><th>Conflict at root</th><th class="num">CG</th><th class="num">DG</th><th class="num">WDG</th><th class="num">Optimal − root</th></tr>
+  <tr><td>Figure 1</td><td class="num">4 + 4 = 8</td><td>⟨a₁, a₂, B2, 1⟩ non-cardinal</td><td class="num">0</td><td class="num">1</td><td class="num">1</td><td class="num">9 − 8 = 1</td></tr>
+  <tr><td>Figure 2</td><td class="num">5 + 5 = 10</td><td>swap on B2–B3, cardinal</td><td class="num">1</td><td class="num">1</td><td class="num">4</td><td class="num">14 − 10 = 4</td></tr>
+</table>
+</div>
+<p class="cap">Derived from the two figures (optimal cost 9 for Figure 1 is stated in Sec. 5.3; 14 for Figure 2 follows from Δ<sub>12</sub> = 4).</p>
+
+<details class="more">
+  <summary>Why the two-agent CBSH starts with h = 1</summary>
+  <div>Δ<sub>ij</sub> is only computed for dependent pairs, so it is at least 1, and the two-agent search can start its root at h = 1. In Figure 1 (a cardinal-rectangle case) the optimal cost is 9; best-first CBSH with h = 0 must expand every CT node of cost 8 first, even after it has generated a cost-9 solution. With h = 1 at the root and good tie-breaking (the paper names depth-first), it can return that cost-9 solution at once. The paper solved the two-agent problem with CBSH (with CG), EPEA* and ICTS, and found CBSH fastest.</div>
+</details>
+
+<!-- 5 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="ewmvc">
+  <div class="sec-d" style="background:var(--teal)">5</div>
+  <h2>Edge-weighted minimum vertex cover</h2>
+</div>
+<p class="section-intro">An <strong>EWMVC</strong> assigns a non-negative integer x<sub>i</sub> to each agent, minimizing Σx<sub>i</sub> subject to x<sub>i</sub> + x<sub>j</sub> ≥ Δ<sub>ij</sub> on every edge. x<sub>i</sub> reads as "a<sub>i</sub>'s path will grow by at least this much", so Σx<sub>i</sub> is admissible. It is NP-hard (MVC is the all-weights-1 case), so the code splits G<sub>WD</sub> into connected components and runs branch-and-bound on each (<code>weightedVertexCover</code>).</p>
+
+<div class="card" id="ew">
+  <div class="card-body">
+    <div class="fig fig-scroll" style="--minw:520px"><svg id="ew-svg" viewBox="0 0 560 240" role="img" aria-label="Weighted dependency graph with vertex values"></svg></div>
+    <div class="chips" id="ew-log"></div>
+  </div>
+  <div class="bar"><button type="button" data-prev>◀ Prev</button><span class="slab"></span><button type="button" data-next>Next ▶</button></div>
+  <div class="desc"></div>
+</div>
+<p class="cap">Schematic example: five agents with illustrative edge weights, not from the paper. Every value in the trace is computed by the code's rules.</p>
+
+<!-- 6 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="runtime">
+  <div class="sec-d" style="background:var(--cyan)">6</div>
+  <h2>Keeping the overhead small: lazy h and memoization</h2>
+</div>
+<p class="section-intro">DG and WDG cost more per node than CG. <strong>Lazy evaluation</strong> (as in lazy A*) gives a new child a cheap h<sub>1</sub>, h<sub>1</sub>(N′) = max{N.h − max<sub>j</sub> Δ<sub>ij</sub>, N.cost + N.h − N′.cost, 0}, where a<sub>i</sub> is the replanned agent, and computes the expensive h<sub>2</sub> only when the node is popped, reinserting it if f went up. <strong>Memoization</strong> caches each pair's edge result keyed by the two agents and their constraint sets, because CBS often resolves the same conflict in different branches. Below, the code's main loop runs on Figure 2 with WDG.</p>
+
+<div class="card" id="loop">
+  <div class="card-body">
+    <div class="chips stages" id="loop-stages"></div>
+    <div class="tblwrap" style="margin-top:12px"><table class="htbl state" id="loop-state"></table></div>
+  </div>
+  <div class="bar"><button type="button" data-prev>◀ Prev</button><span class="slab"></span><button type="button" data-next>Next ▶</button></div>
+  <div class="desc"></div>
+</div>
+
+<!-- 7 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="properties">
+  <div class="sec-d" style="background:var(--green)">7</div>
+  <h2>Properties</h2>
+</div>
+<div class="dg"><div class="cells">
+  <div class="node soft" style="--k:var(--green)"><div class="node-t">Admissible</div><p class="node-l">Each edge of G<sub>D</sub> (or G<sub>WD</sub>) forces its pair to pay ≥ 1 (≥ Δ<sub>ij</sub>), so MVC and EWMVC are lower bounds. h<sub>1</sub> is admissible, and its second term keeps f non-decreasing.</p></div>
+  <div class="node soft" style="--k:var(--green)"><div class="node-t">WDG ≥ DG ≥ CG</div><p class="node-l">The conflict graph is a subgraph of G<sub>D</sub>, and G<sub>WD</sub> is G<sub>D</sub> with weights ≥ 1. The paper says each dominates strictly.</p></div>
+  <div class="node soft" style="--k:var(--green)"><div class="node-t">Theorem 1</div><p class="node-l">If both children exist, a single conflict justifies h ≤ 1; the exception is a conflict at a<sub>i</sub>'s goal after it arrives (t ≥ μ<sub>i</sub>), where that child rises by exactly t + 1 − μ<sub>i</sub>. The proof uses extended MDDs (Lemma 2, appendix).</p></div>
+  <div class="node soft" style="--k:var(--green)"><div class="node-t">Optimal</div><p class="node-l">CBS's optimality is kept because only admissible h-values reorder the best-first high-level search.</p></div>
+</div></div>
+
+<!-- 8 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="limits">
+  <div class="sec-d" style="background:var(--dim)">8</div>
+  <h2>Limitations</h2>
+</div>
+<ul class="diffs">
+  <li><strong>Pairwise only.</strong> When many agents are tightly coupled, pairwise reasoning misses most of the true remaining cost; the authors list triples and quadruples as future work.</li>
+  <li><strong>Per-node overhead.</strong> MVC and EWMVC are NP-hard, and WDG runs a full two-agent MAPF search per uncached dependent pair; lazy evaluation and memoization reduce this but do not remove it.</li>
+  <li><strong>Usefulness depends on the instance.</strong> The authors note DG can be the better trade-off where Δ<sub>ij</sub> is mostly 0 or 1 (many bypasses), and WDG where narrow corridors make Δ<sub>ij</sub> large.</li>
+</ul>
+
+<script>
+(function(){
+const NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,text){
+  const e=document.createElementNS(NS,tag);
+  for(const k in attrs)e.setAttribute(k,attrs[k]);
+  if(text!==undefined)e.textContent=text;
+  return e;
+}
+function stepper(root,steps,render){
+  let i=0;
+  const prev=root.querySelector('[data-prev]'),next=root.querySelector('[data-next]');
+  const slab=root.querySelector('.slab'),desc=root.querySelector('.desc');
+  function show(){
+    render(steps[i],i);
+    desc.innerHTML='<strong>Step '+(i+1)+'.</strong> '+steps[i].d;
+    slab.textContent='Step '+(i+1)+' / '+steps.length;
+    prev.disabled=i===0;next.disabled=i===steps.length-1;
+  }
+  prev.onclick=()=>{if(i>0){i--;show();}};
+  next.onclick=()=>{if(i<steps.length-1){i++;show();}};
+  show();
+}
+const COL={a1:'var(--blue)',a2:'var(--green)',x:'var(--rose)',d:'var(--amber)',w:'var(--violet)',t:'var(--teal)'};
+
+/* ── 1. Figure 1: grid + MDDs ─────────────────────────────── */
+const ROWS='ABCD';
+function cellXY(name,x0,y0,s){const r=ROWS.indexOf(name[0]),c=+name[1]-1;return [x0+c*s+s/2,y0+r*s+s/2];}
+const MDD1=[
+  {L:[['B1'],['C1','B2'],['C2','B3'],['C3','B4'],['C4']],
+   E:[['B1','C1'],['B1','B2'],['C1','C2'],['B2','C2'],['B2','B3'],['C2','C3'],['B3','C3'],['B3','B4'],['C3','C4'],['B4','C4']]},
+  {L:[['B1'],['B2'],['C2','B3'],['C3','B4'],['C4']],
+   E:[['B1','B2'],['B2','C2'],['B2','B3'],['C2','C3'],['B3','C3'],['B3','B4'],['C3','C4'],['B4','C4']]}];
+const MDD2=[
+  {L:[['A2'],['A3','B2'],['B3','C2'],['C3','D2'],['D3']],
+   E:[['A2','A3'],['A2','B2'],['A3','B3'],['B2','B3'],['B2','C2'],['B3','C3'],['C2','C3'],['C2','D2'],['C3','D3'],['D2','D3']]},
+  {L:[['A2'],['B2'],['B3','C2'],['C3','D2'],['D3']],
+   E:[['A2','B2'],['B2','B3'],['B2','C2'],['B3','C3'],['C2','C3'],['C2','D2'],['C3','D3'],['D2','D3']]}];
+function drawMDD(svg,mdd,cx,col,title){
+  const ly=L=>44+L*46,pos={};
+  mdd.L.forEach((lv,L)=>lv.forEach((n,k)=>{pos[L+n]=[lv.length===1?cx:cx+(k?28:-28),ly(L)];}));
+  svg.appendChild(el('text',{x:cx,y:16,'text-anchor':'middle','font-size':12,fill:'var(--h)','font-weight':600},title));
+  mdd.E.forEach(([a,b])=>{
+    const La=mdd.L.findIndex(l=>l.includes(a)),Lb=La+1;
+    const p=pos[La+a],q=pos[Lb+b];
+    svg.appendChild(el('line',{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:'var(--c)','stroke-width':1.5}));
+  });
+  mdd.L.forEach((lv,L)=>lv.forEach(n=>{
+    const [x,y]=pos[L+n],hot=L===1&&n==='B2';
+    svg.appendChild(el('circle',{cx:x,cy:y,r:15,fill:'var(--s)',stroke:hot?COL.x:col,'stroke-width':hot?3:1.8}));
+    svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':11,fill:'var(--h)'},n));
+  }));
+}
+function drawFig1(v){
+  const svg=document.getElementById('fig1-svg');svg.innerHTML='';
+  const x0=30,y0=44,s=40;
+  for(let c=1;c<=4;c++)svg.appendChild(el('text',{x:x0+(c-1)*s+s/2,y:y0-10,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},c));
+  for(let r=0;r<4;r++)svg.appendChild(el('text',{x:x0-12,y:y0+r*s+s/2+4,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},ROWS[r]));
+  const blocked=v?['C1','A3']:[];
+  for(let r=0;r<4;r++)for(let c=1;c<=4;c++){
+    const n=ROWS[r]+c;
+    svg.appendChild(el('rect',{x:x0+(c-1)*s,y:y0+r*s,width:s,height:s,fill:blocked.includes(n)?'var(--dim)':'var(--s)',stroke:'var(--bd)'}));
+  }
+  const pl=(pts,col)=>svg.appendChild(el('polyline',{points:pts.map(p=>cellXY(p,x0,y0,s).join(',')).join(' '),fill:'none',stroke:col,'stroke-width':3,'stroke-linejoin':'round',opacity:.75}));
+  pl(['B1','B4','C4'],COL.a1);pl(['A2','D2','D3'],COL.a2);
+  const [bx,by]=cellXY('B2',x0,y0,s);
+  svg.appendChild(el('rect',{x:bx-s/2+2,y:by-s/2+2,width:s-4,height:s-4,fill:'none',stroke:COL.x,'stroke-width':2.5,rx:4}));
+  [['B1','s₁',COL.a1],['C4','g₁',COL.a1],['A2','s₂',COL.a2],['D3','g₂',COL.a2]].forEach(([n,l,col])=>{
+    const [x,y]=cellXY(n,x0,y0,s);
+    svg.appendChild(el('circle',{cx:x,cy:y,r:14,fill:col}));
+    svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':12,fill:'var(--bg)','font-weight':700},l));
+  });
+  for(let L=0;L<=4;L++)svg.appendChild(el('text',{x:226,y:44+L*46+4,'text-anchor':'middle','font-size':11,fill:'var(--dim)'},'t='+L));
+  drawMDD(svg,MDD1[v],318,COL.a1,'MDD a₁');
+  drawMDD(svg,MDD2[v],500,COL.a2,'MDD a₂');
+  document.getElementById('fig1-desc').innerHTML=v
+    ?'With C1 and A3 blocked, both MDDs have the single node <span class="cx">B2</span> at t = 1, so the conflict ⟨a₁, a₂, B2, 1⟩ is <strong>cardinal</strong>: the agent kept out of B2 must wait at its start and reaches its goal at t = 5. CG adds an edge and h = 1. (Sec. 2.3)'
+    :'Both agents have cost 4 and meet at <span class="cx">B2</span> at t = 1. Each MDD has two nodes at t = 1, so either agent can bypass B2 at no extra cost and the conflict is <strong>non-cardinal</strong>; CG gives h = 0. Yet any two cost-minimal paths collide somewhere in the four middle cells (B2, B3, C2, C3), so the pair must pay 1. That gap is what DG closes.';
+}
+document.querySelectorAll('#fig1 .fig-tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#fig1 .fig-tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  drawFig1(+b.dataset.v);
+});
+drawFig1(0);
+
+/* ── 2. Theorem 1 slider ─────────────────────────────────── */
+function drawThm(){
+  const mu=+document.getElementById('thm-mu').value,t=+document.getElementById('thm-t').value;
+  document.getElementById('thm-mu-o').textContent=mu;document.getElementById('thm-t-o').textContent=t;
+  const svg=document.getElementById('thm-svg');svg.innerHTML='';
+  const x0=40,w=44;
+  for(let k=0;k<=10;k++){
+    const moving=k<mu,atGoal=k>=mu;
+    svg.appendChild(el('rect',{x:x0+k*w,y:16,width:w-4,height:28,rx:4,fill:moving?COL.a1:'var(--s2)',opacity:moving?.25:1,stroke:k===mu?COL.a1:'var(--bd)','stroke-width':k===mu?2:1}));
+    svg.appendChild(el('text',{x:x0+k*w+(w-4)/2,y:34,'text-anchor':'middle','font-size':11,fill:'var(--h)'},k===mu?'gᵢ':(atGoal?'at gᵢ':'move')));
+    svg.appendChild(el('text',{x:x0+k*w+(w-4)/2,y:60,'text-anchor':'middle','font-size':11,fill:'var(--dim)'},k));
+  }
+  svg.appendChild(el('text',{x:4,y:34,'font-size':11,fill:'var(--dim)'},'aᵢ'));
+  svg.appendChild(el('text',{x:4,y:60,'font-size':11,fill:'var(--dim)'},'t'));
+  svg.appendChild(el('rect',{x:x0+t*w-2,y:12,width:w,height:36,rx:5,fill:'none',stroke:COL.x,'stroke-width':2.5}));
+  svg.appendChild(el('text',{x:x0+t*w+(w-4)/2,y:76,'text-anchor':'middle','font-size':11,fill:COL.x,'font-weight':600},'conflict'));
+  const after=t>=mu;
+  const n1=after?'+'+(t+1-mu)+' exactly':'+0 or +1',n2='+0 or +1';
+  document.getElementById('thm-cells').innerHTML=
+    '<div class="node" style="--k:var(--blue)"><div class="node-t">N₁ (constraint on aᵢ)</div><p class="node-l"><span class="out">'+n1+'</span></p></div>'+
+    '<div class="node" style="--k:var(--green)"><div class="node-t">N₂ (constraint on aⱼ)</div><p class="node-l"><span class="out">'+n2+'</span></p></div>'+
+    '<div class="node" style="--k:var(--rose)"><div class="node-t">h this conflict justifies</div><p class="node-l"><span class="out">≤ 1</span> (min over both children)</p></div>';
+  document.getElementById('thm-desc').innerHTML=after
+    ?'t = '+t+' ≥ μᵢ = '+mu+': aᵢ is already parked at its goal, so N₁ forbids gᵢ at t and aᵢ needs a path of cost at least t + 1 = '+(t+1)+', i.e. N₁.cost = N.cost + t + 1 − μᵢ = N.cost + '+(t+1-mu)+'. But N₂ moves the other agent and costs at most +1, so the conflict alone still only justifies h ≤ 1.'
+    :'t = '+t+' &lt; μᵢ = '+mu+': the conflict happens before aᵢ arrives. Lemma 2 shows a path of cost ≤ μ + 1 always exists, so both children rise by 0 or 1. The MVC of the conflict graph is therefore the best h obtainable from N.solution\'s conflicts alone.';
+}
+['thm-mu','thm-t'].forEach(id=>document.getElementById(id).oninput=drawThm);
+drawThm();
+
+/* ── 3. Joint MDD stepper ────────────────────────────────── */
+const LY=[34,86,138,190,240];
+const JN={
+  r:{l:'B1,A2',L:0,x:300},
+  a:{l:'C1,B2',L:1,x:110},b:{l:'C1,A3',L:1,x:240},c:{l:'B2,A3',L:1,x:370},xa:{l:'B2,B2',L:1,x:500,bad:1},
+  xb:{l:'C2,C2',L:2,x:150,bad:1},d:{l:'C2,B3',L:2,x:300},xc:{l:'B3,B3',L:2,x:450,bad:1},
+  xd:{l:'C3,C3',L:3,x:300,bad:1},g:{l:'C4,D3',L:4,x:300,ghost:1}};
+const JE=[['r','a'],['r','b'],['r','c'],['r','xa'],['a','d'],['a','xb'],['b','d'],['c','d'],['c','xc'],['d','xd']];
+const jsteps=[
+  {upto:0,d:'The joint MDD starts at the joint start state <strong>(s₁, s₂) = (B1, A2)</strong> at level 0. Each joint state means "a₁ here, a₂ there, at this timestep, along some cost-minimal path pair". (Sec. 4.3)'},
+  {upto:1,d:'Level 1: try the cross product of a₁\'s level-1 nodes {C1, B2} and a₂\'s {A3, B2}. Three pairs are conflict-free and kept. <span class="cx">(B2, B2)</span> is a vertex conflict and is dropped, as in Figure 1 (right).'},
+  {upto:2,d:'Level 2: expand every kept state. (C1,B2) → (C2,B3) and <span class="cx">(C2,C2)</span>; (C1,A3) → (C2,B3); (B2,A3) → (C2,B3) and <span class="cx">(B3,B3)</span>. All three parents reach the single surviving state <strong>(C2, B3)</strong>.'},
+  {upto:3,d:'Level 3: from (C2,B3), a₁ can only go to C3 and a₂ only to C3. The only child <span class="cx">(C3, C3)</span> conflicts, so level 3 is empty and every branch is dead.'},
+  {upto:4,d:'The goal state <strong>(C4, D3)</strong> at level max{μ₁, μ₂} = 4 is never reached: the joint MDD is <strong>empty</strong>, so a₁ and a₂ are <span class="cd">dependent</span>. G<sub>D</sub> gets edge (a₁, a₂) and DG = 1, while CG = 0 for this node. (Code: <code>SyncMDDs</code> returns false → weight 1, ICBSSearch.cpp:244.)'}];
+stepper(document.getElementById('jmdd'),jsteps,s=>{
+  const svg=document.getElementById('jmdd-svg');svg.innerHTML='';
+  for(let L=0;L<=4;L++)svg.appendChild(el('text',{x:22,y:LY[L]+4,'text-anchor':'middle','font-size':11,fill:'var(--dim)'},'t='+L));
+  JE.forEach(([a,b])=>{
+    const A=JN[a],B=JN[b];if(B.L>s.upto)return;
+    svg.appendChild(el('line',{x1:A.x,y1:LY[A.L]+14,x2:B.x,y2:LY[B.L]-14,stroke:B.bad?COL.x:'var(--c)','stroke-width':1.5,'stroke-dasharray':B.bad?'3 3':'',opacity:B.bad?.7:1}));
+  });
+  Object.values(JN).forEach(n=>{
+    if(n.L>s.upto)return;
+    if(n.ghost){
+      svg.appendChild(el('ellipse',{cx:n.x,cy:LY[n.L],rx:40,ry:14,fill:'none',stroke:'var(--dim)','stroke-width':1.5,'stroke-dasharray':'5 4'}));
+      svg.appendChild(el('text',{x:n.x,y:LY[n.L]+4,'text-anchor':'middle','font-size':11,fill:'var(--dim)'},n.l));
+      svg.appendChild(el('text',{x:n.x+52,y:LY[n.L]+4,'font-size':11,fill:COL.x,'font-weight':600},'not reached → empty'));
+      return;
+    }
+    const isNew=n.L===s.upto;
+    svg.appendChild(el('ellipse',{cx:n.x,cy:LY[n.L],rx:40,ry:14,fill:n.bad?'none':'var(--s2)',stroke:n.bad?COL.x:COL.d,'stroke-width':isNew?2.5:1.6,'stroke-dasharray':n.bad?'4 3':''}));
+    svg.appendChild(el('text',{x:n.x,y:LY[n.L]+4,'text-anchor':'middle','font-size':11,fill:n.bad?COL.x:'var(--h)'},n.l));
+  });
+});
+
+/* ── 4. Figure 2 stepper ─────────────────────────────────── */
+const F2B=['A2','A3','C2','C3'];
+const F2P1=['A1','B1','B2','B3','B4','A4'],F2P2=['C4','B4','B3','B2','B1','C1'];
+const f2steps=[
+  {p1:F2P1,p2:F2P2,m1:'A1',m2:'C4',chips:[['a₁ cost 5',COL.a1],['a₂ cost 5',COL.a2],['N.cost = 10','var(--dim)']],
+   d:'Root solution: each agent takes its unique shortest path through the one-cell corridor in row B, cost 5 each, <strong>N.cost = 10</strong>. They must cross in opposite directions.'},
+  {p1:F2P1,p2:F2P2,m1:'B2',m2:'B3',swap:1,chips:[['edge conflict ⟨a₁,a₂,B2,B3,3⟩',COL.x],['cardinal','var(--amber)']],
+   d:'At t = 2 a₁ is on B2 and a₂ on B3; at t = 3 they would swap along <span class="cx">edge B2–B3</span>. Both MDDs have width 1 everywhere, so the conflict is cardinal: CG and DG each add an edge of weight 1 and give <strong>h = 1</strong>.'},
+  {p1:['A1','B1','B2','B3','B4'],p2:[],m1:'B4',m2:'C4',wait:1,chips:[['t = 4','var(--dim)'],['a₂ waited 4 steps',COL.a2]],
+   d:'The two-agent optimum: a₁ crosses first (A1 → B4 by t = 4) while a₂ <strong>waits 4 timesteps</strong> at its start C4. There is no side cell inside the corridor where they could pass each other.'},
+  {p1:F2P1,p2:F2P2,m1:'A4',m2:'C1',wait:1,chips:[['a₁ cost 5',COL.a1],['a₂ cost 9',COL.a2],['sum 14','var(--dim)']],
+   d:'a₁ reaches A4 at t = 5; a₂ enters B4 at t = 5 and reaches C1 at t = 9. The pair costs 5 + 9 = 14. The mirror plan (a₁ waits) also costs 14.'},
+  {p1:F2P1,p2:F2P2,m1:'A4',m2:'C1',wait:1,chips:[['Δ₁₂ = 14 − 10 = 4','var(--violet)'],['WDG h = 4','var(--violet)']],
+   d:'<span class="cw">Δ₁₂ = 14 − 10 = 4</span>. G<sub>WD</sub> has one edge of weight 4, its EWMVC is 4, so <strong>WDG gives h = 4</strong>, exactly the remaining cost. CG and DG stop at 1. (Code: <code>getEdgeWeight</code> runs a two-agent CBSH when the pair is dependent, ICBSSearch.cpp:268.)'}];
+stepper(document.getElementById('fig2'),f2steps,s=>{
+  const svg=document.getElementById('fig2-svg');svg.innerHTML='';
+  const x0=60,y0=36,c=48,R='ABC';
+  const xy=n=>[x0+(+n[1]-1)*c+c/2,y0+R.indexOf(n[0])*c+c/2];
+  for(let k=1;k<=4;k++)svg.appendChild(el('text',{x:x0+(k-1)*c+c/2,y:y0-10,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},k));
+  for(let r=0;r<3;r++)svg.appendChild(el('text',{x:x0-14,y:y0+r*c+c/2+4,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},R[r]));
+  for(let r=0;r<3;r++)for(let k=1;k<=4;k++){
+    const n=R[r]+k;svg.appendChild(el('rect',{x:x0+(k-1)*c,y:y0+r*c,width:c,height:c,fill:F2B.includes(n)?'var(--dim)':'var(--s)',stroke:'var(--bd)'}));
+  }
+  const pl=(pts,col,off)=>{if(pts.length<2)return;svg.appendChild(el('polyline',{points:pts.map(p=>{const q=xy(p);return (q[0]+off)+','+(q[1]+off);}).join(' '),fill:'none',stroke:col,'stroke-width':3,opacity:.6,'stroke-linejoin':'round'}));};
+  pl(s.p1,COL.a1,-4);pl(s.p2,COL.a2,4);
+  if(s.swap){const [ax,ay]=xy('B2'),[bx]=xy('B3');
+    svg.appendChild(el('line',{x1:ax+12,y1:ay,x2:bx-12,y2:ay,stroke:COL.x,'stroke-width':3}));
+    svg.appendChild(el('text',{x:(ax+bx)/2,y:ay-14,'text-anchor':'middle','font-size':11,fill:COL.x,'font-weight':600},'swap'));}
+  [['A1','s₁',COL.a1],['A4','g₁',COL.a1],['C4','s₂',COL.a2],['C1','g₂',COL.a2]].forEach(([n,l,col])=>{
+    if(n===s.m1||n===s.m2)return;
+    const [x,y]=xy(n);svg.appendChild(el('circle',{cx:x,cy:y,r:16,fill:'var(--s)',stroke:col,'stroke-width':2,'stroke-dasharray':'4 3'}));
+    svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':11,fill:col,'font-weight':600},l));});
+  [[s.m1,'a₁',COL.a1],[s.m2,'a₂',COL.a2]].forEach(([n,l,col])=>{
+    const [x,y]=xy(n);svg.appendChild(el('circle',{cx:x,cy:y,r:13,fill:col}));
+    svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':11,fill:'var(--bg)','font-weight':700},l));});
+  if(s.wait){const [x,y]=xy('C4');svg.appendChild(el('text',{x:x+30,y:y+4,'font-size':11,fill:COL.a2,'font-weight':600},'wait ×4'));}
+  document.getElementById('fig2-chips').innerHTML=s.chips.map(([t,k])=>'<span class="chip" style="--k:'+k+'">'+t+'</span>').join('');
+});
+
+/* ── 5. EWMVC stepper ────────────────────────────────────── */
+const EV={a1:[70,113],a2:[200,113],a3:[320,184],a4:[480,184],a5:[400,52]};
+const EE=[['a1','a2',4],['a3','a4',2],['a4','a5',1],['a3','a5',1]];
+const ewsteps=[
+  {x:{},d:'Illustrative G<sub>WD</sub> with weights Δ<sub>ij</sub>. <code>weightedVertexCover</code> first finds connected components by BFS: {a₁, a₂} and {a₃, a₄, a₅}. Each component is solved separately and the results are added.',log:[]},
+  {x:{},one:1,d:'Component {a₁, a₂} has a single edge, so the code adds its weight directly (+4) without searching (HLHeuristic.cpp, "only one edge").',log:[['{a₁,a₂}: +4','var(--violet)']]},
+  {x:{a3:0,a4:2,a5:1},one:1,d:'Component {a₃, a₄, a₅}, in BFS order a₃, a₄, a₅. Each x<sub>i</sub> ranges from the smallest value meeting the edges to already-assigned vertices up to its largest incident weight. Try <strong>x₃ = 0</strong>: edge a₃–a₄ (2) forces x₄ = 2, and edge a₃–a₅ (1) forces x₅ ≥ 1. Sum 3 is the first incumbent.',log:[['{a₁,a₂}: +4','var(--violet)'],['x=(0,2,1) sum 3 · best','var(--teal)']]},
+  {x:{a3:1,a4:1,a5:0},one:1,d:'Backtrack to <strong>x₃ = 1</strong>: x₄ ≥ 2 − 1 = 1, take x₄ = 1. Now x₅ ≥ max(1 − 1, 1 − 1) = 0, take x₅ = 0. Every edge holds (1+1 ≥ 2, 1+0 ≥ 1, 1+0 ≥ 1) and the sum 2 &lt; 3 becomes the new best.',log:[['{a₁,a₂}: +4','var(--violet)'],['x=(0,2,1) sum 3','var(--dim)'],['x=(1,1,0) sum 2 · best','var(--teal)']]},
+  {x:{a3:1,a4:1,a5:0},one:1,d:'The remaining branches are pruned because their partial sum already reaches the best: (1,1,1) sums to 3; x₃ = 1, x₄ = 2 reaches 3 before x₅ is set; x₃ = 2 reaches 2 on its own. The component contributes <strong>2</strong>.',log:[['{a₁,a₂}: +4','var(--violet)'],['x=(1,1,0) sum 2 · best','var(--teal)'],['(1,1,1) pruned','var(--rose)'],['(1,2,·) pruned','var(--rose)'],['(2,·,·) pruned','var(--rose)']]},
+  {x:{a3:1,a4:1,a5:0},one:1,fin:1,d:'<strong>WDG h = 4 + 2 = 6.</strong> With unit weights the same graph gives DG = MVC = 1 + 2 = 3: one endpoint of a₁–a₂ and two vertices of the triangle. CG would count only the edges that come from cardinal conflicts.',log:[['WDG = 4 + 2 = 6','var(--teal)'],['DG (MVC) = 1 + 2 = 3','var(--amber)']]}];
+stepper(document.getElementById('ew'),ewsteps,s=>{
+  const svg=document.getElementById('ew-svg');svg.innerHTML='';
+  EE.forEach(([a,b,w])=>{
+    const [x1,y1]=EV[a],[x2,y2]=EV[b];
+    let col='var(--c)';
+    if(a in s.x&&b in s.x)col=s.x[a]+s.x[b]>=w?COL.t:COL.x;
+    if(a==='a1'&&s.one)col=COL.w;
+    svg.appendChild(el('line',{x1,y1,x2,y2,stroke:col,'stroke-width':3}));
+    const mx=(x1+x2)/2,my=(y1+y2)/2;
+    svg.appendChild(el('rect',{x:mx-11,y:my-11,width:22,height:22,rx:4,fill:'var(--s)',stroke:'var(--bd)'}));
+    svg.appendChild(el('text',{x:mx,y:my+4,'text-anchor':'middle','font-size':12,fill:COL.w,'font-weight':700},w));
+  });
+  Object.entries(EV).forEach(([n,[x,y]])=>{
+    svg.appendChild(el('circle',{cx:x,cy:y,r:22,fill:'var(--s)',stroke:'var(--h)','stroke-width':1.8}));
+    svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':12,fill:'var(--h)','font-weight':600},'a'+'₁₂₃₄₅'[+n[1]-1]));
+    if(n in s.x){
+      const above=n==='a5',ty=above?y-30:y+40;
+      svg.appendChild(el('text',{x:x,y:ty,'text-anchor':'middle','font-size':12,fill:COL.t,'font-weight':700},'x='+s.x[n]));
+    }
+  });
+  if(s.one)svg.appendChild(el('text',{x:135,y:160,'text-anchor':'middle','font-size':12,fill:COL.w,'font-weight':700},'+4'));
+  if(s.fin)svg.appendChild(el('text',{x:400,y:120,'text-anchor':'middle','font-size':12,fill:COL.t,'font-weight':700},'+2'));
+  document.getElementById('ew-log').innerHTML=s.log.map(([t,k])=>'<span class="chip" style="--k:'+k+'">'+t+'</span>').join('');
+});
+
+/* ── 6. CBSH loop on Figure 2 ────────────────────────────── */
+const STG=['pop','goal test','classify','compute h₂','lazy check','choose conflict','generate children'];
+const lsteps=[
+  {s:0,rows:[['root','10','0','10','popped']],m:10,d:'<code>runICBSSearch</code> pops the best node (ICBSSearch.cpp:1128). The root of Figure 2 has cost 10 and no h yet, because h is computed lazily when a node is popped, not when it is generated.'},
+  {s:1,rows:[['root','10','0','10','1 conflict']],m:10,d:'Goal test: <code>num_of_collisions</code> = 1 (the B2–B3 swap), so the node is not a solution.'},
+  {s:2,rows:[['root','10','0','10','cardinal']],m:10,d:'<code>classifyConflicts</code> builds the MDDs (both width 1) and files the swap under <code>cardinalConf</code>.'},
+  {s:3,rows:[['root','10','4','14','h₂ computed']],m:10,d:'<code>computeHeuristics</code> → <code>buildDependenceGraph</code> → <code>getEdgeWeight(a₁, a₂, cardinal)</code>. Cardinal means dependent, so the MDD merge is skipped and the two-agent CBSH runs directly: Δ₁₂ = 4, stored in the memo table <code>hTable</code>. <code>weightedVertexCover</code> on one edge returns 4.'},
+  {s:4,rows:[['root','10','4','14','reinserted']],m:14,d:'h = 4 raises f to 14, above the current minimum of 10 (the FOCAL threshold), so the root goes back into OPEN (ICBSSearch.cpp:1200). Nothing else is open, so the minimum f moves to 14 and the root is popped again; this time h is already known.'},
+  {s:5,rows:[['root','10','4','14','split']],m:14,d:'<code>chooseConflict</code> picks the cardinal swap. The children get ⟨a₁, B2→B3, 3⟩ and ⟨a₂, B3→B2, 3⟩ respectively.'},
+  {s:6,rows:[['root','10','4','14','expanded'],['N₁ (a₁ replanned)','11','3','14','in OPEN'],['N₂ (a₂ replanned)','11','3','14','in OPEN']],m:14,d:'<code>generateChild</code>: a₁ replans with one wait, cost 6, so N₁.cost = 11. Lazy h₁ = max{N.h − max Δ = 4 − 4, N.cost + N.h − N′.cost = 10 + 4 − 11, 0} = <strong>3</strong>, so f = 14 with no MVC or two-agent search yet. <code>copyConflictGraph</code> copies the parent edges that do not touch a₁ (none here). N₂ is symmetric. Both still conflict, so the loop continues.'}];
+const stg=document.getElementById('loop-stages');
+stg.innerHTML=STG.map(t=>'<span class="chip">'+t+'</span>').join('<span class="sep">→</span>');
+stepper(document.getElementById('loop'),lsteps,s=>{
+  stg.querySelectorAll('.chip').forEach((c,k)=>c.classList.toggle('on',k===s.s));
+  document.getElementById('loop-state').innerHTML='<tr><th>CT node</th><th class="num">cost</th><th class="num">h</th><th class="num">f</th><th>status</th></tr>'+
+    s.rows.map(r=>'<tr><td>'+r[0]+'</td><td class="num">'+r[1]+'</td><td class="num">'+r[2]+'</td><td class="num">'+r[3]+'</td><td>'+r[4]+'</td></tr>').join('')+
+    '<tr><td colspan="5" style="color:var(--dim)">min f in OPEN: '+s.m+'</td></tr>';
+});
+})();
+</script>
+
+</body>
+</html>

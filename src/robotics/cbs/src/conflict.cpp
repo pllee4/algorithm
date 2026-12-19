@@ -104,6 +104,19 @@ Conflict Conflict::Target(int parked, int passer, const Coordinate &goal,
           {GLengthConstraint{parked, goal, t}}};
 }
 
+Conflict Conflict::Corridor(int a1, int a2, int t, std::vector<Constraint> c1,
+                           std::vector<Constraint> c2) {
+  return {Type::kCorridor, Priority::kUnknown, a1, a2, t, std::move(c1),
+          std::move(c2)};
+}
+
+Conflict Conflict::Rectangle(int a1, int a2, int t,
+                            std::vector<Constraint> c1,
+                            std::vector<Constraint> c2) {
+  return {Type::kRectangle, Priority::kUnknown, a1, a2, t, std::move(c1),
+          std::move(c2)};
+}
+
 // --- Conflict selection ------------------------------------------------
 
 bool operator<(const Conflict &lhs, const Conflict &rhs) {
@@ -130,6 +143,18 @@ std::optional<Conflict> FindFirstConflict(const Path &path1, const Path &path2,
     if (auto conflict = ConflictAt(path1, path2, agent1, agent2, t)) return conflict;
   }
   return std::nullopt;
+}
+
+std::vector<Conflict> FindConflicts(const Path &path1, const Path &path2,
+                                    int agent1, int agent2) {
+  auto conflicts = std::vector<Conflict>{};
+  if (path1.empty() || path2.empty()) return conflicts;
+  const auto horizon = static_cast<int>(std::max(path1.size(), path2.size()));
+  for (auto t = 0; t < horizon; ++t) {
+    if (auto conflict = ConflictAt(path1, path2, agent1, agent2, t))
+      conflicts.push_back(std::move(*conflict));
+  }
+  return conflicts;
 }
 
 std::optional<Conflict> FindFirstConflict(const Solution &solution) {

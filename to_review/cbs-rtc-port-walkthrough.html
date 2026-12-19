@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CBS Port Walkthrough</title>
+<meta name="description" content="A step-by-step code walkthrough of porting CBSH2-RTC heuristics, bypass, and corridor and rectangle reasoning into pllee4/algorithm.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<!-- Copy of assets/explainer.css for standalone preview. build.py strips it. Do not edit. -->
+<style data-base>
+/*
+ * explainer.css: the single source of truth for how explainer pages look.
+ *
+ * build.py loads this into `@layer base`, below each page's own <style>
+ * (`@layer content`) and the site chrome (`@layer shell`). Pages only add
+ * CSS for their own visualizations; they never restyle what is defined here
+ * and never redefine the core tokens (`build.py --check` flags that).
+ *
+ * A generated page may carry a copy of this file in <style data-base> so it
+ * previews correctly on its own. The build strips that copy and serves this
+ * file instead, so editing this file restyles every page at once.
+ */
+
+/* ── Tokens ─────────────────────────────────────────────────────────── */
+
+:root {
+  --bg: #f2f3f6;  --s: #ffffff; --s2: #e8ebf2; --c: #bcc4d6; --bd: #c8cdd8;
+  --fg: #3a4050;  --dim: #6a7388; --h: #161c28;
+  --blue: #3570c8; --teal: #1a9690; --amber: #c07e24; --rose: #c04460;
+  --violet: #6e5cd8; --green: #38a050; --cyan: #2890b0;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0d14;  --s: #131720; --s2: #1a1f2c; --c: #2e3650; --bd: #252b3e;
+    --fg: #b0b8cc;  --dim: #5e6880; --h: #e0e6f2;
+    --blue: #5b9cf5; --teal: #4ecdc4; --amber: #f0a848; --rose: #e86c8a;
+    --violet: #9b8afb; --green: #6bcf7f; --cyan: #56c8e8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0d14;  --s: #131720; --s2: #1a1f2c; --c: #2e3650; --bd: #252b3e;
+  --fg: #b0b8cc;  --dim: #5e6880; --h: #e0e6f2;
+  --blue: #5b9cf5; --teal: #4ecdc4; --amber: #f0a848; --rose: #e86c8a;
+  --violet: #9b8afb; --green: #6bcf7f; --cyan: #56c8e8;
+  color-scheme: dark;
+}
+
+/* ── Page ───────────────────────────────────────────────────────────── */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  max-width: 1100px;
+  padding: 32px 40px 80px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 .9375rem/1.65 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+
+/* ── Typography ─────────────────────────────────────────────────────── */
+
+h1 {
+  font: 700 clamp(1.4rem, 3vw, 1.9rem)/1.25 var(--mono);
+  letter-spacing: -.03em;
+  color: var(--h);
+  margin-bottom: .35rem;
+}
+
+.sub {
+  font-size: .85rem;
+  color: var(--dim);
+  max-width: 72ch;
+  margin-bottom: 1.5rem;
+}
+
+/* Section header: mono title followed by a hairline. Feeds "On this page". */
+h2 {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font: 600 1rem/1.4 var(--mono);
+  letter-spacing: -.01em;
+  color: var(--h);
+  margin: 2.75rem 0 1rem;
+  scroll-margin-top: 70px;
+}
+h2::after { content: ""; flex: 1; height: 1px; background: var(--bd); }
+
+/* Optional numbered dot: <div class="sec"><div class="sec-d">1</div><h2>…</h2></div>
+   Colour the dot with an inline background, e.g. style="background:var(--teal)". */
+.sec {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin: 2.75rem 0 1rem;
+}
+.sec h2 { flex: 1; margin: 0; }
+.sec .sec-l { display: none; } /* legacy hairline span; h2::after draws it */
+.sec-d {
+  width: 24px; height: 24px;
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--bg);
+  font: 700 .7rem/1 var(--mono);
+}
+
+h3 {
+  font: 600 .875rem/1.4 var(--mono);
+  color: var(--h);
+  margin-bottom: .5rem;
+  scroll-margin-top: 70px;
+}
+
+p { margin-bottom: 1rem; }
+strong { color: var(--h); font-weight: 600; }
+a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+
+code {
+  font-family: var(--mono);
+  font-size: .8em;
+  background: var(--s2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.section-intro, .lead {
+  font-size: .9rem;
+  line-height: 1.7;
+  max-width: 72ch;
+  margin-bottom: 1rem;
+}
+
+/* ── TLDR box ───────────────────────────────────────────────────────── */
+
+.tldr {
+  border-left: 3px solid var(--teal);
+  background: var(--s);
+  border-radius: 0 6px 6px 0;
+  padding: .85rem 1.1rem;
+  margin-bottom: 1.5rem;
+  font-size: .875rem;
+  line-height: 1.65;
+}
+.tldr .cite {
+  display: block;
+  margin-top: .9rem;
+  color: var(--dim);
+}
+
+/* ── Jump pills (in-page links; hidden when the side TOC is visible) ── */
+
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-bottom: 1.5rem;
+}
+.jump a {
+  font: 400 .75rem/1.4 var(--mono);
+  padding: .35rem .7rem;
+  background: var(--s);
+  border: 1px solid var(--bd);
+  border-radius: 5px;
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color .2s, color .2s;
+}
+.jump a:hover { border-color: var(--blue); color: var(--blue); }
+
+/* ── Cards and steppers ─────────────────────────────────────────────── */
+
+.card {
+  background: var(--s);
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.card-body { padding: 18px; }
+.card-title {
+  font: 600 .8rem/1.4 var(--mono);
+  color: var(--h);
+  padding: 12px 18px 0;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--bd);
+  background: var(--s2);
+}
+.bar button {
+  font: 400 .73rem/1.4 var(--mono);
+  padding: 5px 14px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: var(--blue);
+  color: var(--bg);
+  transition: opacity .15s, background .15s;
+}
+.bar button:hover:not(:disabled) { opacity: .85; }
+.bar button:disabled { background: var(--bd); color: var(--dim); cursor: default; opacity: .55; }
+.slab {
+  flex: 1;
+  text-align: center;
+  font: 400 .7rem/1.4 var(--mono);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.desc {
+  font-size: .84rem;
+  line-height: 1.75;
+  padding: 14px 18px;
+  min-height: 70px;
+}
+
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .72rem; color: var(--dim); margin-top: 12px; }
+.legend-i { display: flex; align-items: center; gap: 5px; }
+.ldot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+/* ── Visualizations ─────────────────────────────────────────────────── */
+
+svg text { font-family: var(--mono); }
+.vis { width: 100%; overflow-x: auto; margin: .5rem 0; }
+.vis svg { display: block; margin: 0 auto; max-width: 100%; height: auto; font-family: var(--mono); }
+.graph-wrap { padding: 14px 8px; overflow-x: auto; }
+.graph-wrap svg { display: block; margin: 0 auto; }
+
+/* ── Diagram building blocks ───────────────────────────────────────────
+ * Prefer these over one big SVG: text stays real HTML at readable size and
+ * the layout reflows on narrow screens. Use SVG (inside .fig) only for the
+ * genuinely graphical part, drawn so it renders at >= 1x (labels >= 11px).
+ * Accent colour per element: style="--k:var(--teal)".
+ */
+
+.dg {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: .5rem 0 1.25rem;
+}
+
+.cap { font-size: .8rem; color: var(--dim); text-align: center; margin: 6px 0 0; line-height: 1.5; }
+.mono { font-family: var(--mono); }
+
+/* Level frame with a badge (e.g. HIGH / MID / LOW) */
+.lvl {
+  --k: var(--blue);
+  position: relative;
+  background: var(--s);
+  border: 2px solid var(--k);
+  border-radius: 12px;
+  padding: 44px 14px 14px;
+}
+.lvl-tag {
+  position: absolute; top: 12px; left: 12px;
+  background: var(--k); color: var(--bg);
+  font: 700 .74rem/1 var(--mono);
+  letter-spacing: .03em;
+  padding: 6px 10px;
+  border-radius: 5px;
+}
+
+/* Responsive grid of equal cells */
+.cells { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.cells > .span { grid-column: 1 / -1; }
+
+/* Neutral sub-panel inside a level or box */
+.panel {
+  background: var(--s2);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.panel-t, .box-t {
+  font: 600 .86rem/1.35 var(--mono);
+  color: var(--h);
+  text-align: center;
+  margin-bottom: 10px;
+}
+.panel ul, .node ul { list-style: none; padding: 0; margin: 0; }
+.panel li, .node li { font-size: .82rem; color: var(--dim); line-height: 1.55; }
+
+/* Standalone container card with a title */
+.box { background: var(--s); border: 1px solid var(--bd); border-radius: 10px; padding: 14px 16px; }
+
+/* Vertical connector between stacked blocks, optional label */
+.down {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font: 400 .8rem/1 var(--mono); color: var(--dim);
+}
+.down::before { content: "\2193"; font-size: 1.3rem; color: var(--c); }
+
+/* Coloured node card */
+.node {
+  --k: var(--blue);
+  position: relative;
+  background: var(--s);
+  border: 2px solid var(--k);
+  border-radius: 9px;
+  padding: 12px 14px;
+  text-align: center;
+  min-width: 0;
+}
+.node-t { font: 700 .9rem/1.3 var(--mono); color: var(--k); margin-bottom: 6px; }
+.node-l { font-size: .82rem; color: var(--dim); line-height: 1.55; margin: 0; }
+.node .out { color: var(--k); font-weight: 500; }
+.node.soft { border-width: 1.5px; text-align: left; }
+
+/* Pipeline: one row with arrows when there is room, a column otherwise */
+.flow { display: grid; gap: 28px; grid-template-columns: 1fr; }
+.flow > * { position: relative; }
+.flow > * + *::before {
+  content: "\2193";
+  position: absolute; left: 50%; top: -25px; transform: translateX(-50%);
+  font: 1.2rem/1 var(--mono); color: var(--c);
+}
+@container (min-width: 700px) {
+  .flow { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+  .flow > * + *::before { content: "\2192"; left: -22px; top: 50%; transform: translateY(-50%); }
+}
+
+/* Step cards (numbered by their titles); .counted adds a step number */
+.steps { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); counter-reset: step; }
+.steps.counted > .node { counter-increment: step; }
+.steps.counted > .node::before {
+  content: counter(step);
+  position: absolute; top: -11px; left: 12px;
+  width: 22px; height: 22px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--k); color: var(--bg);
+  font: 700 .72rem/1 var(--mono);
+}
+
+/* Chips: small tinted labels */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chips.center { justify-content: center; }
+.chip {
+  --k: var(--blue);
+  display: inline-flex; flex-direction: column; align-items: center;
+  font: 500 .8rem/1.35 var(--mono);
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--k) 45%, transparent);
+  border-radius: 6px;
+  padding: 5px 10px;
+  text-align: center;
+}
+.chip small { font: 400 .74rem/1.3 var(--sans); color: var(--dim); }
+.chip.lg { font-size: .9rem; font-weight: 600; padding: 8px 18px; border-width: 2px; background: var(--s); }
+.sep { color: var(--c); font: 1rem/1 var(--mono); }
+
+/* Figure wrapper for SVG. .fig-scroll keeps a minimum drawing width
+   (--minw, default 640px) and scrolls sideways on phones instead of
+   shrinking text to nothing. */
+.fig svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: var(--minw, 640px); }
+
+/* ── Small screens ──────────────────────────────────────────────────── */
+
+@media (max-width: 600px) {
+  body { padding: 20px 16px 60px; }
+  .card-body { padding: 12px; }
+  .bar { padding: 6px 10px; gap: 6px; }
+}
+</style>
+<style>
+/* Page-specific styles only (see STYLE.md). */
+.htbl{width:100%;border-collapse:collapse;font-size:.82rem}
+.htbl th,.htbl td{border-bottom:1px solid var(--bd);padding:7px 10px;text-align:left;vertical-align:top}
+.htbl th{font:600 .76rem/1.4 var(--mono);color:var(--h);background:var(--s2)}
+.htbl td code{white-space:nowrap}
+.tblwrap{overflow-x:auto;margin:.6rem 0 1rem}
+pre.src{font:400 .78rem/1.6 var(--mono);color:var(--fg);background:var(--s);border:1px solid var(--bd);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:.6rem 0 1rem}
+pre.src .cm{color:var(--dim)}
+.life-flow .node{transition:opacity .2s}
+.box + p, .cells + pre{margin-top:.8rem}
+</style>
+</head>
+<body>
+
+<h1>Porting CBSH2-RTC into pllee4/algorithm</h1>
+<p class="sub">A code walkthrough of the change, in the order to read it · what each piece does, where it lives, where it differs from CBSH2-RTC, and which test pins it</p>
+
+<div class="tldr">
+  <strong>TLDR:</strong> On top of the existing ICBS + target-reasoning solver, the change adds a conflict avoidance table and an end-of-time fix in the low level, MDD edges with a joint-MDD test, the CG / DG / WDG heuristics with lazy evaluation and caching, incremental conflict detection, bypass, and corridor (GC) and rectangle (RM) reasoning. On <code>random-32-32-20</code> with 50 agents it goes from never finishing to solving in 11.4 s (CBSH2-RTC: 14.3 s), and it stays optimal on more than 2,000 randomized comparisons against CBSH2-RTC.
+  <span class="cite">Repository <code>pllee4/algorithm</code>, branch <code>feature-add-conflict-based-search</code>, uncommitted on top of <code>e1214a3</code> (robotics: cbs: cache heuristic computation). 17 files modified (+1263 / −131), 12 files added (1558 lines).<br>
+  Reference: <a href="https://github.com/Jiaoyang-Li/CBSH2-RTC" target="_blank" rel="noopener">Jiaoyang-Li/CBSH2-RTC</a> · theory: <a href="cbsh-wdg.html">DG and WDG</a>, <a href="cbsh2-rtc.html">Rectangle, Target and Corridor</a></span>
+</div>
+
+<nav class="jump">
+  <a href="#map">Map</a>
+  <a href="#constraints">Constraints</a>
+  <a href="#lowlevel">Low level</a>
+  <a href="#mdd">MDD</a>
+  <a href="#cover">Vertex cover</a>
+  <a href="#search">CBS search</a>
+  <a href="#heuristic">Heuristic</a>
+  <a href="#corridor">Corridor</a>
+  <a href="#rectangle">Rectangle</a>
+  <a href="#verify">Verify</a>
+  <a href="#deviations">Deviations</a>
+</nav>
+
+<!-- ───────────────────────────── 1. Map ───────────────────────────── -->
+<div class="sec" id="map">
+  <div class="sec-d" style="background:var(--blue)">1</div>
+  <h2>The change at a glance</h2>
+</div>
+<p class="section-intro">Read it bottom-up. Each layer only depends on the ones before it, so every step below can be understood, and tested, without the steps after it.</p>
+
+<div class="dg">
+  <div class="flow">
+    <div class="node" style="--k:var(--cyan)"><div class="node-t">1 · Constraints</div><p class="node-l">Range and Barrier types</p></div>
+    <div class="node" style="--k:var(--teal)"><div class="node-t">2 · Low level</div><p class="node-l">CAT tie-breaking, frozen time</p></div>
+    <div class="node" style="--k:var(--green)"><div class="node-t">3 · MDD</div><p class="node-l">edges, SyncMDDs</p></div>
+    <div class="node" style="--k:var(--amber)"><div class="node-t">4 · Vertex cover</div><p class="node-l">MVC, weighted MVC</p></div>
+  </div>
+  <div class="down"></div>
+  <div class="flow">
+    <div class="node" style="--k:var(--blue)"><div class="node-t">5 · CBS search</div><p class="node-l">lazy h, incremental conflicts, bypass</p></div>
+    <div class="node" style="--k:var(--violet)"><div class="node-t">6 · Heuristic</div><p class="node-l">CG, DG, WDG, caches, 2-agent CBS</p></div>
+    <div class="node" style="--k:var(--rose)"><div class="node-t">7 · Corridor</div><p class="node-l">GC: range splits</p></div>
+    <div class="node" style="--k:var(--rose)"><div class="node-t">8 · Rectangle</div><p class="node-l">RM: barrier splits</p></div>
+  </div>
+</div>
+
+<h3>Files</h3>
+<div class="tblwrap"><table class="htbl">
+<tr><th>Step</th><th>File</th><th>Status</th><th>Pinned by</th></tr>
+<tr><td>1</td><td><code>shared_type/constraint.hpp</code>, <code>constraint_table.cpp</code></td><td>modified</td><td><code>constraint_table_test</code> (20)</td></tr>
+<tr><td>2</td><td><code>shared_type/conflict_avoidance_table.{hpp,cpp}</code></td><td>new</td><td><code>conflict_avoidance_table_test</code> (5)</td></tr>
+<tr><td>2</td><td><code>astar/space_time_astar.{hpp,cpp}</code></td><td>modified</td><td><code>space_time_astar_test</code> (15)</td></tr>
+<tr><td>3</td><td><code>cbs/mdd.{hpp,cpp}</code></td><td>modified</td><td><code>mdd_test</code> (20)</td></tr>
+<tr><td>4</td><td><code>cbs/cbs_heuristic.{hpp,cpp}</code></td><td>new</td><td><code>cbs_heuristic_test</code> (13)</td></tr>
+<tr><td>5, 6</td><td><code>cbs/cbs.{hpp,cpp}</code>, <code>conflict.{hpp,cpp}</code>, <code>cbs_main.cpp</code></td><td>modified</td><td><code>cbs_test</code> (18)</td></tr>
+<tr><td>7</td><td><code>cbs/corridor_reasoning.{hpp,cpp}</code></td><td>new</td><td><code>symmetry_reasoning_test</code> (11, shared)</td></tr>
+<tr><td>8</td><td><code>cbs/rectangle_reasoning.{hpp,cpp}</code></td><td>new</td><td><code>symmetry_reasoning_test</code> (11, shared)</td></tr>
+</table></div>
+<p>Headers live under <code>include/algorithm/robotics/</code>, sources under <code>src/robotics/&lt;module&gt;/src/</code> and tests under <code>src/robotics/&lt;module&gt;/test/</code>. To read one step at a time, <code>git diff -- &lt;path&gt;</code> for the modified files and open the new ones directly.</p>
+
+<h3>Before and after</h3>
+<div class="tblwrap"><table class="htbl">
+<tr><th>random-32-32-20, scen 1</th><th>Before (e1214a3)</th><th>After</th><th>CBSH2-RTC default (WDG + GC + GR)</th></tr>
+<tr><td>40 agents</td><td>346 expanded, 0.34 s</td><td>67 expanded, 0.06 s</td><td>83 expanded, 0.03 s</td></tr>
+<tr><td>45 agents</td><td>—</td><td>71 expanded, 0.11 s</td><td>94 expanded, 0.10 s</td></tr>
+<tr><td>50 agents</td><td>ignores the 60 s deadline, never returns</td><td>14,576 expanded, 11.4 s</td><td>14,724 expanded, 14.3 s</td></tr>
+<tr><td>55 agents</td><td>—</td><td>timeout</td><td>timeout</td></tr>
+</table></div>
+<p class="cap">Optimal sum of costs agrees everywhere both solve (200, 413, 637, 837, 1016, 1147 for 10 … 50 agents).</p>
+
+<!-- ───────────────────────────── 2. Constraints ───────────────────────────── -->
+<div class="sec" id="constraints">
+  <div class="sec-d" style="background:var(--cyan)">2</div>
+  <h2>Step 1 · Two new constraint types</h2>
+</div>
+<p class="section-intro">Corridor and rectangle splits need constraints the vertex / edge / length set cannot express. Both are new alternatives of the <code>Constraint</code> variant, so every <code>std::visit</code> over it (the table, the cache key) gained a case.</p>
+
+<div class="cells">
+  <div class="box" style="--k:var(--cyan)"><div class="box-t">RangeConstraint</div>
+    <p class="node-l"><code>{agent, cell, t_min, t}</code>: may not be on <code>cell</code> at any time in <code>[t_min, t]</code>, inclusive, as RTC's <code>RANGE</code>. The table stores it as the half-open block <code>[t_min, t + 1)</code> in its existing <code>ranges_</code>, so holding time on a goal and the latest constraint come for free.</p></div>
+  <div class="box" style="--k:var(--cyan)"><div class="box-t">BarrierConstraint</div>
+    <p class="node-l"><code>{agent, from, to, t}</code>: a diagonal of space-time. <code>to</code> is blocked at <code>t</code>, the cell before it on the line from <code>from</code> at <code>t − 1</code>, and so on down to timestep 0. <code>DecodeBarrier()</code> expands it, and the table inserts each state as a vertex block.</p></div>
+</div>
+
+<pre class="src"><span class="cm">// constraint.hpp: as RTC's ConstraintTable::decodeBarrier, on Coordinates</span>
+inline std::vector&lt;State&gt; DecodeBarrier(const BarrierConstraint &amp;barrier) {
+  const int dx = (barrier.from.x &gt; barrier.to.x) - (barrier.from.x &lt; barrier.to.x);
+  const int dy = (barrier.from.y &gt; barrier.to.y) - (barrier.from.y &lt; barrier.to.y);
+  ...
+  for (int i = 0; i &lt;= std::min(length, barrier.t); ++i)
+    states.push_back(State{Coordinate{barrier.to.x + i * dx, barrier.to.y + i * dy},
+                           barrier.t - i});</pre>
+<p><strong>Tests:</strong> <code>RangeConstraintBlocksInclusiveInterval</code>, <code>RangeConstraintOnGoalDelaysHolding</code>, <code>BarrierBlocksADiagonalOfSpaceTime</code>, <code>BarrierStopsAtTimeZero</code>.</p>
+
+<!-- ───────────────────────────── 3. Low level ───────────────────────────── -->
+<div class="sec" id="lowlevel">
+  <div class="sec-d" style="background:var(--teal)">3</div>
+  <h2>Step 2 · Low level: tie-breaking and frozen time</h2>
+</div>
+<p class="section-intro">Two independent changes to <code>SpaceTimeAstar</code>. The first is an optimization that never changes a path's cost. The second fixes a bug that predates this change.</p>
+
+<h3>Conflict avoidance table (CAT)</h3>
+<p><code>ConflictAvoidanceTable</code> records the other agents' paths: in-transit vertices, moves (for swaps), and the cell each one parks on from its arrival onwards. <code>NumConflicts(from, to, t)</code> counts how many recorded paths a move collides with. The A* open list now orders by <code>f</code>, then fewer accumulated conflicts, then larger <code>t</code>, so among equally short paths it returns the one that collides least. This is what CBSH2-RTC's low level does, and it is why many root solutions already have no conflicts.</p>
+<p>With a CAT, the same <code>(cell, t)</code> can now be reached again with fewer conflicts, so the "never re-open" set became two structures: <code>generated_</code> keeps the best <code>(t, conflicts)</code> per state and allows a better duplicate, and <code>closed_</code> skips a worse duplicate when it is popped later.</p>
+<p><code>CBS::PlanAgent</code> builds a fresh table from the current solution for every replan, and clears the pointer afterwards because the table is a local.</p>
+
+<h3>Frozen time (bug fix)</h3>
+<p>Before this change, <code>SpaceTimeAstar</code> never stopped when constraints sealed the goal off forever. For example, another agent's <code>LeqLength</code> blocks a corridor cell from <code>t</code> onwards: the search kept generating <code>(cell, t+1)</code>, <code>(cell, t+2)</code>, … without end. That is why the solver ignored the 60 s deadline at 50 agents.</p>
+<p>After the latest constraint nothing changes over time, so every <code>(cell, t)</code> past it is the same state, and the earliest one dominates (it can wait in place to become any later one). <code>Key()</code> caps <code>t</code> for duplicate detection, the same idea as RTC's <code>latest_timestep</code>:</p>
+<pre class="src"><span class="cm">// space_time_astar.cpp</span>
+State SpaceTimeAstar::Key(const Coordinate &amp;loc, int t) const {
+  return State{loc, std::min(t, static_after_)};  <span class="cm">// static_after_ = latest constraint + 1</span>
+}</pre>
+<div class="box" style="--k:var(--amber)"><div class="box-t">One existing test expectation changed</div>
+<p class="node-l"><code>StepOverPathFinding</code> used to expect the second step to generate <code>(2,2)@2, (0,2)@2, (1,2)@2</code>. Without constraints time is frozen from <code>t = 0</code>, so stepping back to <code>(0,2)</code> or waiting on <code>(1,2)</code> only reaches cells already reached sooner, and the step now adds only <code>(2,2)@2</code>. The returned path is unchanged.</p></div>
+<p><strong>Tests:</strong> <code>ConflictAvoidanceTableBreaksTies</code>, <code>ConflictAvoidanceTableNeverLengthensPath</code>, <code>SealedForeverFailsInsteadOfSearchingForever</code> (hung before the fix), the five <code>ConflictAvoidanceTable.*</code> tests.</p>
+
+<!-- ───────────────────────────── 4. MDD ───────────────────────────── -->
+<div class="sec" id="mdd">
+  <div class="sec-d" style="background:var(--green)">4</div>
+  <h2>Step 3 · MDD edges and the joint-MDD test</h2>
+</div>
+<p class="section-intro">The MDD used to store only the cells at each level, which is enough for cardinality (is a level a singleton?). The DG heuristic needs to know whether two agents can both keep their cost at the same time, and that needs edges.</p>
+
+<h3>Edges</h3>
+<p>The backward pass already tested every move into the surviving next level. It now records those moves: <code>children_[t][i]</code> lists positions in level <code>t + 1</code> that cell <code>i</code> can move to, exposed by <code>GetChildren(t, i)</code>. The forward pass is unchanged. The existing constructor, width and singleton API are untouched, so the earlier tests pass as they were.</p>
+
+<h3>SyncMDDs</h3>
+<p>A port of RTC's <code>CBSHeuristic::SyncMDDs</code>, written index-based instead of with node objects. It walks both MDDs level by level and keeps, for each cell of the shorter one, the cells of the longer one it can coexist with:</p>
+<div class="steps counted">
+  <div class="node soft" style="--k:var(--green)"><p class="node-l">Level 0: the two starts coexist.</p></div>
+  <div class="node soft" style="--k:var(--green)"><p class="node-l">Level t: cell <code>i</code> coexists with <code>j</code> if some parent of <code>i</code> coexisted with some parent of <code>j</code>, and <code>i → j</code> is neither a vertex nor a swap collision.</p></div>
+  <div class="node soft" style="--k:var(--green)"><p class="node-l">After its last level, the shorter agent parks on its goal (a single cell that stays put).</p></div>
+  <div class="node soft" style="--k:var(--green)"><p class="node-l">If some level has no coexisting pair, every pair of optimal paths collides: the agents are <em>dependent</em>.</p></div>
+</div>
+<p>RTC deletes dead nodes and cascades the deletion. Here a node with no coexisting pair is simply never extended, which decides the same question: whether a level empties.</p>
+<p><strong>Tests:</strong> <code>ChildrenFollowTheOnlyPath</code>, <code>ChildrenIncludeWaitWhenSlack</code>, and the <code>SyncMDDs.*</code> cases, notably <code>NonSingletonButDependent</code>: a parked agent in a corridor makes the other dependent even though its MDD is wide at the collision. That is exactly the case DG catches and CG misses.</p>
+
+<!-- ───────────────────────────── 5. Vertex cover ───────────────────────────── -->
+<div class="sec" id="cover">
+  <div class="sec-d" style="background:var(--amber)">5</div>
+  <h2>Step 4 · Vertex cover arithmetic</h2>
+</div>
+<p class="section-intro"><code>cbs_heuristic.{hpp,cpp}</code> is pure graph math with no CBS types, so it is tested on hand-made graphs. Graphs are dense symmetric matrices, <code>graph[i * n + j]</code>.</p>
+<div class="tblwrap"><table class="htbl">
+<tr><th>Function</th><th>Used by</th><th>How</th><th>RTC</th></tr>
+<tr><td><code>MinimumVertexCover</code></td><td>CG, DG</td><td>per connected component: size 2 → 1; up to 8 nodes → smallest <code>k</code> with a <code>k</code>-cover (branch on an uncovered edge's endpoints); larger → greedy matching</td><td><code>minimumVertexCover</code>, <code>KVertexCover</code></td></tr>
+<tr><td><code>MinimumWeightedVertexCover</code></td><td>WDG</td><td>per component: up to 8 nodes → exhaustive search over node values with branch and bound; larger → greedy matching</td><td><code>weightedVertexCover</code>, <code>DPForWMVC</code></td></tr>
+<tr><td><code>GreedyMatching</code></td><td>fallback</td><td>heaviest disjoint edges first; a lower bound on any cover, so still admissible</td><td><code>greedyMatching</code></td></tr>
+</table></div>
+<p>Two RTC features are left out on purpose. The incremental MVC (reuse the parent's cover ± 1) is only valid when exactly one agent is replanned, which target and corridor reasoning break, and RTC itself turns it off in that case. Timeouts inside the cover are not needed because components above 8 nodes never reach the exponential path.</p>
+<p><strong>Tests:</strong> the 13 cases in <code>cbs_heuristic_test</code> (triangle, star, components, weights ignored by MVC, shared node paying for two edges, matching never above the cover).</p>
+
+<!-- ───────────────────────────── 6. CBS search ───────────────────────────── -->
+<div class="sec" id="search">
+  <div class="sec-d" style="background:var(--blue)">6</div>
+  <h2>Step 5 · The CBS search loop</h2>
+</div>
+<p class="section-intro"><code>cbs.cpp</code> carries most of the change. Start with what a CT node now holds, then follow one node through its life.</p>
+
+<h3>What a CT node holds</h3>
+<div class="tblwrap"><table class="htbl">
+<tr><th>Field</th><th>Before</th><th>Now</th></tr>
+<tr><td><code>parent</code>, <code>new_constraints</code>, <code>new_paths</code>, <code>g</code>, <code>depth</code></td><td>yes</td><td>unchanged: the delta storage stays the backbone</td></tr>
+<tr><td><code>conflicts</code></td><td>—</td><td>classified conflicts, at most one per agent pair, as <code>shared_ptr&lt;const Conflict&gt;</code> so children share them</td></tr>
+<tr><td><code>unknown</code></td><td>—</td><td>conflicts found since the last classification</td></tr>
+<tr><td><code>h</code>, <code>h_computed</code></td><td>—</td><td>heuristic, and whether the expensive one has run yet</td></tr>
+<tr><td><code>conflict_graph</code></td><td>—</td><td>DG / WDG edge weights, inherited by children</td></tr>
+<tr><td><code>tie_breaking</code></td><td>—</td><td>number of conflicting agent pairs</td></tr>
+</table></div>
+<p>OPEN orders by <code>f = g + h</code>, then fewer conflicting pairs, then deeper. With focal weight 1 this is what RTC's OPEN + FOCAL pair amounts to.</p>
+
+<h3>Life of a CT node</h3>
+<div class="card" id="life">
+  <div class="card-body">
+    <div class="dg">
+      <div class="flow life-flow">
+        <div class="node" data-s="0" style="--k:var(--blue)"><div class="node-t">GenerateChild</div><p class="node-l">replan, conflicts, quick h</p></div>
+        <div class="node" data-s="1" style="--k:var(--blue)"><div class="node-t">First pop</div><p class="node-l">classify + informed h, push back</p></div>
+        <div class="node" data-s="2" style="--k:var(--blue)"><div class="node-t">Second pop</div><p class="node-l">expand: choose, split</p></div>
+        <div class="node" data-s="3" style="--k:var(--blue)"><div class="node-t">Bypass?</div><p class="node-l">adopt child, expand again</p></div>
+        <div class="node" data-s="4" style="--k:var(--blue)"><div class="node-t">Push children</div><p class="node-l">clear own conflicts</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="bar">
+    <button type="button" data-act="prev">◀ Prev</button>
+    <span class="slab">Step 1 / 5</span>
+    <button type="button" data-act="next">Next ▶</button>
+  </div>
+  <div class="desc"></div>
+</div>
+
+<h3>Incremental conflict detection</h3>
+<p><code>FindConflicts(node, solution, replanned)</code> copies the parent's <code>conflicts</code> and <code>unknown</code> that involve no replanned agent, then scans only pairs that include one. The root passes every agent. The new <code>graph::FindConflicts(path1, path2, a1, a2)</code> in <code>conflict.cpp</code> returns every collision of one pair, using the existing <code>ConflictAt</code>, so target conflicts are detected the same way as before.</p>
+<p>Inherited classifications stay valid: an agent that kept its path also kept its cost, and constraints only grow down the tree, so its MDD can only shrink. A cardinal conflict stays cardinal. A non-cardinal one may have become cardinal, which only makes the label weaker, never wrong.</p>
+
+<h3>Classification pipeline</h3>
+<p><code>ClassifyConflicts</code> handles each unknown conflict in RTC's order and keeps the first upgrade that fires:</p>
+<div class="flow">
+  <div class="node soft" style="--k:var(--green)"><div class="node-t">Cardinality</div><p class="node-l">MDD singletons, as before, but MDDs now come from the cache</p></div>
+  <div class="node soft" style="--k:var(--rose)"><div class="node-t">Corridor</div><p class="node-l">any vertex, edge or target conflict</p></div>
+  <div class="node soft" style="--k:var(--amber)"><div class="node-t">Target</div><p class="node-l">kept as detected</p></div>
+  <div class="node soft" style="--k:var(--rose)"><div class="node-t">Rectangle</div><p class="node-l">standard non-cardinal vertex conflict, both agents in transit</p></div>
+  <div class="node soft" style="--k:var(--dim)"><div class="node-t">Standard</div><p class="node-l">otherwise</p></div>
+</div>
+<p>Then only the best conflict per agent pair is kept (RTC's <code>removeLowPriorityConflicts</code>), and <code>tie_breaking</code> becomes the number of pairs.</p>
+
+<h3>Bypass on delta storage</h3>
+<p>A child that costs the same as its parent and has fewer conflicting pairs found a free fix. Instead of branching, the parent adopts it, and is expanded again:</p>
+<pre class="src"><span class="cm">// cbs.cpp, inside the expansion loop</span>
+if (options_.bypass &amp;&amp; child-&gt;g == node-&gt;g &amp;&amp;
+    child-&gt;tie_breaking &lt; node-&gt;tie_breaking &amp;&amp;
+    (side == 0 || children[0])) {
+  for (auto &amp;[agent, path] : child-&gt;new_paths) { <span class="cm">/* replace or append in node-&gt;new_paths */</span> }
+  node-&gt;conflicts = std::move(child-&gt;conflicts);
+  node-&gt;unknown = std::move(child-&gt;unknown);
+  solution = GetSolution(*node);
+  ClassifyConflicts(*node, solution, constraints);
+  bypassed = true;
+}</pre>
+<p>Only <code>new_paths</code> is adopted, never the child's constraints. The adopted paths satisfy the parent's constraints because the child's constraint set contains them. Because <code>GetSolution</code> takes, per agent, the path nearest the node, writing into the parent's own <code>new_paths</code> is enough. <code>h</code> stays valid: it bounds the cost under the node's constraints, which did not change. <code>(side == 0 || children[0])</code> mirrors RTC: if the first child was infeasible, the second is pushed rather than adopted.</p>
+
+<h3>Who gets replanned</h3>
+<p><code>AgentsToReplan</code> gained one rule for corridor-target splits: when a child's first constraint is <code>LeqLength</code> and a second constraint follows (a <code>GLength</code> or <code>Range</code> on the other agent), that agent is replanned too, before the agents crossing the goal, and never twice.</p>
+
+<!-- ───────────────────────────── 7. Heuristic ───────────────────────────── -->
+<div class="sec" id="heuristic">
+  <div class="sec-d" style="background:var(--violet)">7</div>
+  <h2>Step 6 · CG, DG and WDG, with caches</h2>
+</div>
+<p class="section-intro"><code>ComputeInformedHeuristic</code> builds the agent graph from the node's classified conflicts, takes a cover from step 4, and sets <code>h = max(h, cover)</code>. Theory: <a href="cbsh-wdg.html">the DG and WDG page</a>.</p>
+
+<div class="tblwrap"><table class="htbl">
+<tr><th>Heuristic</th><th>Edge weight for a conflicting pair</th><th>Cover</th></tr>
+<tr><td><code>kCG</code></td><td>1 if the conflict is cardinal</td><td>MVC</td></tr>
+<tr><td><code>kDG</code></td><td>1 if cardinal, else 1 if <code>!SyncMDDs</code> (dependent)</td><td>MVC</td></tr>
+<tr><td><code>kWDG</code></td><td>if cardinal or dependent: <code>Solve2Agents</code> (extra cost of the pair); else 0</td><td>weighted MVC</td></tr>
+</table></div>
+<p>For each pair the weight comes from, in order: the node's inherited <code>conflict_graph</code>, the pair cache, then computation. Two behaviours here are deliberately conservative:</p>
+<ul>
+  <li><strong>Out of time:</strong> computation stops and the cover of the edges found so far is used. A subset of edges still gives a lower bound, so the node keeps a valid <code>f</code> and the loop reports an honest lower bound when it gives up.</li>
+  <li><strong>Unsolvable pair:</strong> a weight of <code>kUnsolvable</code> prunes the node, as RTC does.</li>
+</ul>
+
+<h3>Cache keys</h3>
+<p>An MDD, and a pair's DG / WDG weight, depend only on the constraints that restrict the agents and on their costs. <code>MakeKey(constraints, agent, cost)</code> encodes exactly that set into a sorted <code>ConstraintKey</code>, so CT nodes anywhere in the tree share entries. A constraint restricts an agent if it names the agent, names no one, or is a <code>LeqLength</code>, because a parked agent blocks its goal for everyone else. This is RTC's <code>ConstraintsHasher</code> rule. The MDD cache is per agent and the pair cache is keyed by both agents' keys.</p>
+
+<h3>The 2-agent sub-problem (WDG)</h3>
+<p><code>Solve2Agents</code> runs a nested CBS over the pair: CG heuristic, no bypass, at most 10 expansions, the same symmetry reasoning. It is a second, private <code>CBS</code> constructor that shares the parent's map, BFS heuristics and planners. Two details make that sharing correct:</p>
+<ul>
+  <li><strong>Renumbering.</strong> <code>ToSubProblem</code> keeps the constraints that restrict either agent and renumbers their owners: <code>a1 → 0</code>, <code>a2 → 1</code>, anyone else <code>→ 2</code>. A third agent's <code>LeqLength</code> therefore still blocks its goal for both, exactly as in the parent.</li>
+  <li><strong>Shared planners.</strong> The sub-problem calls the same <code>SpaceTimeAstar</code> objects under agent ids 0 and 1, so <code>PlanAgent</code> now sets the agent id, the constraints and the CAT on every call instead of once in the constructor.</li>
+</ul>
+<p>If the sub-search hits its node limit or the deadline, the weight is the lower bound it proved (<code>Result::lower_bound − root cost</code>), never a guess.</p>
+<pre class="src"><span class="cm">// cbs.cpp</span>
+const auto result = sub.Solve(deadline, root_g + (dependent ? 1 : 0));
+if (result.lower_bound == kUnsolvable) return kUnsolvable;
+<span class="cm">// on a node or time out, the bound the sub-search proved is still admissible</span>
+return result.lower_bound - root_g;</pre>
+<p><strong>Tests:</strong> <code>EveryOptionFindsTheOptimalCost</code> runs all 4 heuristics × bypass × corridor × rectangle (32 configurations) on 5 instances with costs checked against CBSH2-RTC, and also checks that <code>lower_bound</code> equals the cost. <code>NodeLimitReturnsAnAdmissibleLowerBound</code> and <code>UnsolvableReportsUnsolvableBound</code> pin the new <code>Result</code> field.</p>
+
+<!-- ───────────────────────────── 8. Corridor ───────────────────────────── -->
+<div class="sec" id="corridor">
+  <div class="sec-d" style="background:var(--rose)">8</div>
+  <h2>Step 7 · Corridor reasoning (GC)</h2>
+</div>
+<p class="section-intro"><code>corridor_reasoning.cpp</code> is a close port of RTC's <code>CorridorReasoning.cpp</code> for the GC strategy: the corridor-target routine first, then the pseudo-corridor test. The theory, Algorithms 2 and 3, is on <a href="cbsh2-rtc.html">the RTC page</a>.</p>
+
+<div class="tblwrap"><table class="htbl">
+<tr><th>Here</th><th>RTC</th><th>Note</th></tr>
+<tr><td><code>CorridorReasoning::Run</code></td><td><code>run</code> (GC branch)</td><td>STC, then PC</td></tr>
+<tr><td><code>FindCorridor</code></td><td><code>findCorridor</code></td><td>also returns empty for a ring and for a loop that starts and ends on one cell, where RTC's walk would not stop</td></tr>
+<tr><td><code>FindCorridorTargetConflict</code></td><td><code>findCorridorTargetConflict</code></td><td>same entry / exit / start / goal indices and swap test; returns nothing if any index is missing instead of indexing with −1</td></tr>
+<tr><td><code>FindPseudoCorridorConflict</code></td><td><code>findPseudoCorridorConflict</code></td><td>the singleton test goes through a callback into <code>GetMDD</code></td></tr>
+<tr><td><code>GetTimeRanges</code></td><td><code>getTimeRanges</code></td><td>same bounds: <code>min(detour − 1, other's arrival + corridor length)</code></td></tr>
+<tr><td><code>GetTravelTime</code></td><td><code>SpaceTimeAStar::getTravelTime</code></td><td>A* with Manhattan distance to any cell, frozen time after the latest constraint, optional edge blocked both ways, exclusive upper bound</td></tr>
+</table></div>
+<p>The module needs no agent list: an agent's start and goal are its path's first and last cells. It reads where a conflict happened from its first child constraint, including a target conflict's <code>LeqLength</code>, which RTC also feeds to corridor reasoning.</p>
+
+<h3>The one intentional deviation: unreachable times</h3>
+<p>When an agent can never reach a corridor endpoint, <code>GetTravelTime</code> returns <code>kMaxTimestep</code> (about 10⁹). RTC's arithmetic then builds a range or length bound around 10⁹, and the low level searches up to that time. That was the second hang found during testing. Here, a bound built from an unreachable time skips the corridor split, and the conflict is split the plain way, which is always sound:</p>
+<pre class="src"><span class="cm">// corridor_reasoning.cpp</span>
+bool Unreachable(int t) { return t &gt;= kNever / 2; }
+...
+if (Unreachable(l1)) return std::nullopt;</pre>
+<div class="box" style="--k:var(--rose)"><div class="box-t">CBSH2-RTC's corridor reasoning is not always optimal</div>
+<p class="node-l">On a random 12×12 map with 40% obstacles and 8 agents (generator seed 327), CBSH2-RTC with its default GC returns sum of costs 31. Plain CBS (RTC's and this repo's) and this repo's GC all return 29, and an independent collision checker confirms the 29-cost paths. The randomized comparisons therefore use RTC with corridor and rectangle reasoning off as the oracle.</p></div>
+<p><strong>Tests:</strong> <code>GetTravelTime.*</code> (detour, exclusive bound, sealed-forever termination), <code>FindsCorridorWithItsEndpoints</code>, <code>RingHasNoCorridor</code>, <code>HeadOnSwapBecomesRangeSplit</code> (7×3 corridor: each agent is banned from its exit end through <code>t = 13</code>, the other's 7 steps to its own end plus 6 corridor edges), <code>CorridorReasoningResolvesTheSwapAtOnce</code> (CBS: 128 expansions with plain CBS, 2 with GC, both cost 23).</p>
+
+<!-- ───────────────────────────── 9. Rectangle ───────────────────────────── -->
+<div class="sec" id="rectangle">
+  <div class="sec-d" style="background:var(--rose)">9</div>
+  <h2>Step 8 · Rectangle reasoning (RM)</h2>
+</div>
+<p class="section-intro"><code>rectangle_reasoning.cpp</code> ports RTC's RM strategy: rectangles over path segments between MDD singletons, with modified barriers that only block the cells the agent's MDD uses. RTC's default is the more general GR, which is not ported.</p>
+<p>RTC writes coordinates as <code>(row, col)</code> pairs and this repo as <code>Coordinate{x, y}</code>. Every rectangle formula is symmetric in the two axes, so mapping <code>first → x</code> and <code>second → y</code> consistently is a reflection and keeps the logic intact. The "horizontal" and "vertical" barrier functions collapse into one <code>AddModifiedBarrier(…, fixed_x, …)</code>.</p>
+<div class="tblwrap"><table class="htbl">
+<tr><th>Here</th><th>RTC</th></tr>
+<tr><td><code>FindRectangleConflict</code></td><td><code>findRectangleConflict</code> (RM overload)</td></tr>
+<tr><td><code>IsRectangleConflict</code>, <code>ClassifyRectangleConflict</code></td><td>the RM overloads of the same names</td></tr>
+<tr><td><code>GetRs</code>, <code>GetRg</code></td><td><code>getRs</code>, <code>getRg</code></td></tr>
+<tr><td><code>GetStartCandidates</code>, <code>GetGoalCandidates</code></td><td>same names; <code>is_single()</code> becomes <code>mdd.IsSingleton(t)</code></td></tr>
+<tr><td><code>AddModifiedBarrierConstraints</code>, <code>AddModifiedBarrier</code></td><td><code>addModifiedBarrierConstraints</code>, <code>addModified{Horizontal,Vertical}BarrierConstraint</code></td></tr>
+<tr><td><code>Blocks</code>, <code>Traverses</code></td><td><code>blocked(path, …)</code>, <code>traverse</code></td></tr>
+</table></div>
+<p>It runs only on standard, non-cardinal vertex conflicts where both agents are still in transit, as RTC does, and the rectangle's own classification replaces the conflict's priority.</p>
+<p><strong>Tests:</strong> <code>DiagonalCrossingBecomesBarrierSplit</code>, <code>OppositeDirectionsAreNotARectangle</code>, and <code>RectangleReasoningResolvesTheCrossingAtOnce</code> (CBS on an empty 8×8 grid: 7 expansions without RM, 2 with it, both cost 22).</p>
+
+<!-- ───────────────────────────── 10. Verify ───────────────────────────── -->
+<div class="sec" id="verify">
+  <div class="sec-d" style="background:var(--green)">10</div>
+  <h2>How to check it yourself</h2>
+</div>
+<p class="section-intro">Every option is a <code>CBSOptions</code> field and a <code>cbs_main</code> flag, named after RTC's flags so the two binaries can be run side by side.</p>
+<div class="tblwrap"><table class="htbl">
+<tr><th><code>CBSOptions</code></th><th><code>cbs_main</code> flag</th><th>Default</th></tr>
+<tr><td><code>heuristic</code></td><td><code>--heuristics Zero|CG|DG|WDG</code></td><td>WDG</td></tr>
+<tr><td><code>prioritize_conflicts</code></td><td><code>--prioritizingConflicts 0|1</code></td><td>1</td></tr>
+<tr><td><code>bypass</code></td><td><code>--bypass 0|1</code></td><td>1</td></tr>
+<tr><td><code>corridor_reasoning</code></td><td><code>--corridorReasoning None|GC</code></td><td>GC</td></tr>
+<tr><td><code>rectangle_reasoning</code></td><td><code>--rectangleReasoning None|RM</code></td><td>RM</td></tr>
+<tr><td><code>node_limit</code></td><td>—</td><td>no limit</td></tr>
+</table></div>
+<pre class="src"><span class="cm"># one step's effect: turn it off and compare expansions (4th column)</span>
+D=src/robotics/cbs/test_data
+cbs_main -m $D/random-32-32-20.map -a $D/random-32-32-20-random-1.scen -k 50 -t 60
+cbs_main -m $D/random-32-32-20.map -a $D/random-32-32-20-random-1.scen -k 50 -t 60 --corridorReasoning None
+
+<span class="cm"># the same instance in CBSH2-RTC</span>
+cbs -m $D/random-32-32-20.map -a $D/random-32-32-20-random-1.scen -k 50 -t 60 -o out.csv</pre>
+<p>Ablation on 50 agents: WDG alone expands 47,199 nodes in 36.8 s, adding GC brings it to 14,578 nodes in 11.6 s, and RM changes little on this map (14,576), because a 20%-obstacle map rarely has open rectangles.</p>
+
+<h3>Randomized comparison</h3>
+<p>Small random maps (8×8 to 16×16, 0–40% obstacles, 5–12 agents) are solved by CBSH2-RTC and by five configurations here, and the optimal costs are compared. Across more than 2,000 comparisons no cost differed, except seed 327, where RTC's GC is the one that is off (see step 7). The comparison scripts were throwaway and are not part of the repository.</p>
+
+<!-- ───────────────────────────── 11. Deviations ───────────────────────────── -->
+<div class="sec" id="deviations">
+  <div class="sec-d" style="background:var(--amber)">11</div>
+  <h2>Deviations from CBSH2-RTC, and what is not ported</h2>
+</div>
+<div class="tblwrap"><table class="htbl">
+<tr><th>Topic</th><th>CBSH2-RTC</th><th>Here</th><th>Why</th></tr>
+<tr><td>Unreachable corridor times</td><td>bounds near 10⁹</td><td>split skipped</td><td>avoids a hang; plain split is sound</td></tr>
+<tr><td>Corridor walk</td><td>may loop on a ring</td><td>ring or single-cell loop → no corridor</td><td>termination</td></tr>
+<tr><td>Conflict ties</td><td>random</td><td>first found</td><td>deterministic tests</td></tr>
+<tr><td>Incremental MVC</td><td>when one agent was replanned</td><td>always from scratch</td><td>RTC disables it with target / corridor reasoning, which are on</td></tr>
+<tr><td>Timeout while building h</td><td>prune the node</td><td>keep the partial cover</td><td>keeps the reported lower bound honest</td></tr>
+<tr><td>WDG with rectangle reasoning</td><td>always solves the 2-agent problem</td><td>skips it for independent pairs</td><td>an independent pair's extra cost is exactly 0</td></tr>
+<tr><td>OPEN / FOCAL</td><td>two heaps, focal weight 1</td><td>one heap ordered by f, then pairs, then depth</td><td>equivalent at weight 1</td></tr>
+</table></div>
+<p><strong>Not ported:</strong> GR (generalized rectangles), disjoint splitting (DR, DC), mutex reasoning, SIPP, random restarts, a focal weight above 1, and the R and C / PC / STC strategy switches.</p>
+
+<script>
+(function () {
+  var card = document.getElementById('life');
+  if (!card) return;
+  var steps = [
+    '<strong>GenerateChild.</strong> The child gets the split\'s constraints, replans the agents they affect (<code>AgentsToReplan</code>, each with a fresh CAT), and sets <code>g</code>. <code>FindConflicts</code> inherits the parent\'s conflicts that do not involve a replanned agent and scans only the pairs that do. h is the cheap pathmax, <code>max(0, parent.f − g)</code>, and the parent\'s DG / WDG edges between unchanged agents are copied.',
+    '<strong>First pop.</strong> If the node has no conflicts it is the answer. Otherwise <code>ClassifyConflicts</code> labels the new conflicts and upgrades them (corridor, target, rectangle), and <code>ComputeInformedHeuristic</code> raises h with CG, DG or WDG. The node goes back into OPEN with its new f, unless a pair is unsolvable, in which case it is pruned. The expensive h is paid only for nodes that reach the front of OPEN.',
+    '<strong>Second pop: expand.</strong> <code>++expanded</code>. <code>ChooseConflict</code> takes the best conflict: cardinality first, then type. Each side of its split goes through <code>GenerateChild</code>.',
+    '<strong>Bypass.</strong> If a child costs the same as this node and has fewer conflicting pairs, this node adopts the child\'s new paths, reclassifies, and loops to expand itself again without pushing any child. If the node is now conflict-free it is returned.',
+    '<strong>Push children.</strong> Feasible children go into OPEN with <code>++generated</code>. The node then clears its own conflict lists and conflict graph: the children already copied what they need, and the node stays alive only as part of its descendants\' delta chain.'
+  ];
+  var i = 0;
+  var nodes = card.querySelectorAll('.life-flow .node');
+  var slab = card.querySelector('.slab');
+  var desc = card.querySelector('.desc');
+  var prev = card.querySelector('[data-act="prev"]');
+  var next = card.querySelector('[data-act="next"]');
+  function render() {
+    nodes.forEach(function (n, k) {
+      n.style.setProperty('--k', k === i ? 'var(--amber)' : 'var(--blue)');
+      n.style.opacity = k === i ? '1' : '0.55';
+    });
+    slab.textContent = 'Step ' + (i + 1) + ' / ' + steps.length;
+    desc.innerHTML = steps[i];
+    prev.disabled = i === 0;
+    next.disabled = i === steps.length - 1;
+  }
+  prev.addEventListener('click', function () { if (i > 0) { i--; render(); } });
+  next.addEventListener('click', function () { if (i < steps.length - 1) { i++; render(); } });
+  render();
+})();
+</script>
+
+</body>
+</html>

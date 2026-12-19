@@ -148,3 +148,52 @@ TEST(ConstraintTable, EmptyConstraints) {
   EXPECT_EQ(table.MinLength(), 0);
   EXPECT_EQ(table.MaxLength(), ConstraintTable::kMaxTimestep);
 }
+
+// ---- range constraints ----
+
+TEST(ConstraintTable, RangeConstraintBlocksInclusiveInterval) {
+  auto constraints =
+      std::vector<Constraint>{RangeConstraint{0, Coordinate{1, 0}, 2, 4}};
+  ConstraintTable table(constraints, Coordinate{3, 0}, 0);
+  EXPECT_FALSE(table.IsBlocked(Coordinate{1, 0}, 1));
+  EXPECT_TRUE(table.IsBlocked(Coordinate{1, 0}, 2));
+  EXPECT_TRUE(table.IsBlocked(Coordinate{1, 0}, 4));
+  EXPECT_FALSE(table.IsBlocked(Coordinate{1, 0}, 5));
+  EXPECT_EQ(table.GetLatestConstraint(), 4);
+}
+
+TEST(ConstraintTable, RangeConstraintOnGoalDelaysHolding) {
+  auto constraints =
+      std::vector<Constraint>{RangeConstraint{0, Coordinate{3, 0}, 0, 6}};
+  ConstraintTable table(constraints, Coordinate{3, 0}, 0);
+  EXPECT_EQ(table.GetHoldingTime(), 7);
+}
+
+TEST(ConstraintTable, RangeConstraintForDifferentAgentIsIgnored) {
+  auto constraints =
+      std::vector<Constraint>{RangeConstraint{1, Coordinate{1, 0}, 0, 4}};
+  ConstraintTable table(constraints, Coordinate{3, 0}, 0);
+  EXPECT_FALSE(table.IsBlocked(Coordinate{1, 0}, 2));
+}
+
+// ---- barrier constraints ----
+
+TEST(ConstraintTable, BarrierBlocksADiagonalOfSpaceTime) {
+  // Row y=2 from x=1 to x=4: (4,2) at t=6, (3,2) at 5, (2,2) at 4, (1,2) at 3.
+  auto constraints = std::vector<Constraint>{
+      BarrierConstraint{0, Coordinate{1, 2}, Coordinate{4, 2}, 6}};
+  ConstraintTable table(constraints, Coordinate{9, 9}, 0);
+  EXPECT_TRUE(table.IsBlocked(Coordinate{4, 2}, 6));
+  EXPECT_TRUE(table.IsBlocked(Coordinate{3, 2}, 5));
+  EXPECT_TRUE(table.IsBlocked(Coordinate{1, 2}, 3));
+  EXPECT_FALSE(table.IsBlocked(Coordinate{1, 2}, 4));
+  EXPECT_FALSE(table.IsBlocked(Coordinate{4, 2}, 5));
+  EXPECT_EQ(table.GetLatestConstraint(), 6);
+}
+
+TEST(ConstraintTable, BarrierStopsAtTimeZero) {
+  const auto states = DecodeBarrier(
+      BarrierConstraint{0, Coordinate{0, 5}, Coordinate{0, 0}, 2});
+  ASSERT_EQ(states.size(), 3);
+  EXPECT_TRUE((states.back() == State{Coordinate{0, 2}, 0}));
+}

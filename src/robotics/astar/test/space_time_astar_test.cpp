@@ -125,8 +125,10 @@ TEST(SpaceTimeAstar, StepOverPathFinding) {
   const std::vector<Coordinate> first_step = {{1, 2}, {0, 3}, {0, 1}, {0, 2}};
   EXPECT_EQ(planner.StepOverPathFinding().value(), first_step);
 
+  // Without constraints time is frozen from t=0, so stepping back to (0,2) or
+  // waiting on (1,2) only reaches cells already reached sooner.
   const auto second_step = planner.StepOverSpaceTimePathFinding().value();
-  const std::vector<State> expected = {{{2, 2}, 2}, {{0, 2}, 2}, {{1, 2}, 2}};
+  const std::vector<State> expected = {{{2, 2}, 2}};
   EXPECT_EQ(second_step, expected);
 
   EXPECT_TRUE(planner.FindPath());
@@ -195,4 +197,48 @@ TEST(SpaceTimeAstar, GetPathAfterReset) {
   EXPECT_FALSE(planner.GetPath().has_value());
   EXPECT_TRUE(planner.FindPath());
   EXPECT_EQ(planner.GetPath().value().size(), 6u);
+}
+
+TEST(SpaceTimeAstar, ConflictAvoidanceTableBreaksTies) {
+  // 3x3 open grid: many shortest paths from (0,0) to (2,2). Another agent is
+  // parked on (1,0) and (0,1) is free, so the tie goes to the path through
+  // (0,1).
+  SpaceTimeAstar planner;
+  planner.SetMapStorageSize(3, 3);
+  planner.SetStartAndDestination({0, 0}, {2, 2});
+  ConflictAvoidanceTable cat;
+  cat.AddPath({{1, 0}});
+  planner.SetConflictAvoidanceTable(&cat);
+  ASSERT_TRUE(planner.FindPath());
+  const auto path = planner.GetPath().value();
+  EXPECT_EQ(path.size(), 5);
+  for (const auto &cell : path) EXPECT_FALSE(cell == (Coordinate{1, 0}));
+}
+
+TEST(SpaceTimeAstar, ConflictAvoidanceTableNeverLengthensPath) {
+  // The only route is the corridor, and another agent is parked in it.
+  // The CAT only breaks ties, so the shortest path is still returned.
+  SpaceTimeAstar planner;
+  SetUpCorridor(planner);
+  ConflictAvoidanceTable cat;
+  cat.AddPath({{3, 2}});
+  planner.SetConflictAvoidanceTable(&cat);
+  ASSERT_TRUE(planner.FindPath());
+  EXPECT_EQ(planner.GetPath().value(), kCorridorPath);
+
+  planner.SetConflictAvoidanceTable(nullptr);
+  ASSERT_TRUE(planner.FindPath());
+  EXPECT_EQ(planner.GetPath().value(), kCorridorPath);
+}
+
+TEST(SpaceTimeAstar, SealedForeverFailsInsteadOfSearchingForever) {
+  // Agent 1 parks on (1,0) from t=0, which blocks the 3x1 corridor for agent
+  // 0 forever. Past the latest constraint every timestep looks the same, so
+  // the search must run out of states instead of waiting forever.
+  SpaceTimeAstar planner;
+  planner.SetMapStorageSize(3, 1);
+  planner.SetStartAndDestination({0, 0}, {2, 0});
+  planner.SetAgent(0);
+  planner.SetConstraints({LeqLengthConstraint{1, {1, 0}, 0}});
+  EXPECT_FALSE(planner.FindPath());
 }

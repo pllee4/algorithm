@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CBSH-RTC: Pairwise Symmetry Reasoning</title>
+<meta name="description" content="Rectangle, target and corridor reasoning for CBS: interactive walk-throughs of barrier, length and range constraints, their generalized variants, and the CBSH2-RTC code.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<!-- Copy of assets/explainer.css for standalone preview. build.py strips it. Do not edit. -->
+<style data-base>
+/*
+ * explainer.css: the single source of truth for how explainer pages look.
+ *
+ * build.py loads this into `@layer base`, below each page's own <style>
+ * (`@layer content`) and the site chrome (`@layer shell`). Pages only add
+ * CSS for their own visualizations; they never restyle what is defined here
+ * and never redefine the core tokens (`build.py --check` flags that).
+ *
+ * A generated page may carry a copy of this file in <style data-base> so it
+ * previews correctly on its own. The build strips that copy and serves this
+ * file instead, so editing this file restyles every page at once.
+ */
+
+/* ── Tokens ─────────────────────────────────────────────────────────── */
+
+:root {
+  --bg: #f2f3f6;  --s: #ffffff; --s2: #e8ebf2; --c: #bcc4d6; --bd: #c8cdd8;
+  --fg: #3a4050;  --dim: #6a7388; --h: #161c28;
+  --blue: #3570c8; --teal: #1a9690; --amber: #c07e24; --rose: #c04460;
+  --violet: #6e5cd8; --green: #38a050; --cyan: #2890b0;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0d14;  --s: #131720; --s2: #1a1f2c; --c: #2e3650; --bd: #252b3e;
+    --fg: #b0b8cc;  --dim: #5e6880; --h: #e0e6f2;
+    --blue: #5b9cf5; --teal: #4ecdc4; --amber: #f0a848; --rose: #e86c8a;
+    --violet: #9b8afb; --green: #6bcf7f; --cyan: #56c8e8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0d14;  --s: #131720; --s2: #1a1f2c; --c: #2e3650; --bd: #252b3e;
+  --fg: #b0b8cc;  --dim: #5e6880; --h: #e0e6f2;
+  --blue: #5b9cf5; --teal: #4ecdc4; --amber: #f0a848; --rose: #e86c8a;
+  --violet: #9b8afb; --green: #6bcf7f; --cyan: #56c8e8;
+  color-scheme: dark;
+}
+
+/* ── Page ───────────────────────────────────────────────────────────── */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  max-width: 1100px;
+  padding: 32px 40px 80px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 .9375rem/1.65 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+
+/* ── Typography ─────────────────────────────────────────────────────── */
+
+h1 {
+  font: 700 clamp(1.4rem, 3vw, 1.9rem)/1.25 var(--mono);
+  letter-spacing: -.03em;
+  color: var(--h);
+  margin-bottom: .35rem;
+}
+
+.sub {
+  font-size: .85rem;
+  color: var(--dim);
+  max-width: 72ch;
+  margin-bottom: 1.5rem;
+}
+
+/* Section header: mono title followed by a hairline. Feeds "On this page". */
+h2 {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font: 600 1rem/1.4 var(--mono);
+  letter-spacing: -.01em;
+  color: var(--h);
+  margin: 2.75rem 0 1rem;
+  scroll-margin-top: 70px;
+}
+h2::after { content: ""; flex: 1; height: 1px; background: var(--bd); }
+
+/* Optional numbered dot: <div class="sec"><div class="sec-d">1</div><h2>…</h2></div>
+   Colour the dot with an inline background, e.g. style="background:var(--teal)". */
+.sec {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin: 2.75rem 0 1rem;
+}
+.sec h2 { flex: 1; margin: 0; }
+.sec .sec-l { display: none; } /* legacy hairline span; h2::after draws it */
+.sec-d {
+  width: 24px; height: 24px;
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--bg);
+  font: 700 .7rem/1 var(--mono);
+}
+
+h3 {
+  font: 600 .875rem/1.4 var(--mono);
+  color: var(--h);
+  margin-bottom: .5rem;
+  scroll-margin-top: 70px;
+}
+
+p { margin-bottom: 1rem; }
+strong { color: var(--h); font-weight: 600; }
+a { color: var(--blue); text-decoration: underline; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+
+code {
+  font-family: var(--mono);
+  font-size: .8em;
+  background: var(--s2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.section-intro, .lead {
+  font-size: .9rem;
+  line-height: 1.7;
+  max-width: 72ch;
+  margin-bottom: 1rem;
+}
+
+/* ── TLDR box ───────────────────────────────────────────────────────── */
+
+.tldr {
+  border-left: 3px solid var(--teal);
+  background: var(--s);
+  border-radius: 0 6px 6px 0;
+  padding: .85rem 1.1rem;
+  margin-bottom: 1.5rem;
+  font-size: .875rem;
+  line-height: 1.65;
+}
+.tldr .cite {
+  display: block;
+  margin-top: .9rem;
+  color: var(--dim);
+}
+
+/* ── Jump pills (in-page links; hidden when the side TOC is visible) ── */
+
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-bottom: 1.5rem;
+}
+.jump a {
+  font: 400 .75rem/1.4 var(--mono);
+  padding: .35rem .7rem;
+  background: var(--s);
+  border: 1px solid var(--bd);
+  border-radius: 5px;
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color .2s, color .2s;
+}
+.jump a:hover { border-color: var(--blue); color: var(--blue); }
+
+/* ── Cards and steppers ─────────────────────────────────────────────── */
+
+.card {
+  background: var(--s);
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.card-body { padding: 18px; }
+.card-title {
+  font: 600 .8rem/1.4 var(--mono);
+  color: var(--h);
+  padding: 12px 18px 0;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--bd);
+  background: var(--s2);
+}
+.bar button {
+  font: 400 .73rem/1.4 var(--mono);
+  padding: 5px 14px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  background: var(--blue);
+  color: var(--bg);
+  transition: opacity .15s, background .15s;
+}
+.bar button:hover:not(:disabled) { opacity: .85; }
+.bar button:disabled { background: var(--bd); color: var(--dim); cursor: default; opacity: .55; }
+.slab {
+  flex: 1;
+  text-align: center;
+  font: 400 .7rem/1.4 var(--mono);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.desc {
+  font-size: .84rem;
+  line-height: 1.75;
+  padding: 14px 18px;
+  min-height: 70px;
+}
+
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .72rem; color: var(--dim); margin-top: 12px; }
+.legend-i { display: flex; align-items: center; gap: 5px; }
+.ldot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+/* ── Visualizations ─────────────────────────────────────────────────── */
+
+svg text { font-family: var(--mono); }
+.vis { width: 100%; overflow-x: auto; margin: .5rem 0; }
+.vis svg { display: block; margin: 0 auto; max-width: 100%; height: auto; font-family: var(--mono); }
+.graph-wrap { padding: 14px 8px; overflow-x: auto; }
+.graph-wrap svg { display: block; margin: 0 auto; }
+
+/* ── Diagram building blocks ───────────────────────────────────────────
+ * Prefer these over one big SVG: text stays real HTML at readable size and
+ * the layout reflows on narrow screens. Use SVG (inside .fig) only for the
+ * genuinely graphical part, drawn so it renders at >= 1x (labels >= 11px).
+ * Accent colour per element: style="--k:var(--teal)".
+ */
+
+.dg {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: .5rem 0 1.25rem;
+}
+
+.cap { font-size: .8rem; color: var(--dim); text-align: center; margin: 6px 0 0; line-height: 1.5; }
+.mono { font-family: var(--mono); }
+
+/* Level frame with a badge (e.g. HIGH / MID / LOW) */
+.lvl {
+  --k: var(--blue);
+  position: relative;
+  background: var(--s);
+  border: 2px solid var(--k);
+  border-radius: 12px;
+  padding: 44px 14px 14px;
+}
+.lvl-tag {
+  position: absolute; top: 12px; left: 12px;
+  background: var(--k); color: var(--bg);
+  font: 700 .74rem/1 var(--mono);
+  letter-spacing: .03em;
+  padding: 6px 10px;
+  border-radius: 5px;
+}
+
+/* Responsive grid of equal cells */
+.cells { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.cells > .span { grid-column: 1 / -1; }
+
+/* Neutral sub-panel inside a level or box */
+.panel {
+  background: var(--s2);
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.panel-t, .box-t {
+  font: 600 .86rem/1.35 var(--mono);
+  color: var(--h);
+  text-align: center;
+  margin-bottom: 10px;
+}
+.panel ul, .node ul { list-style: none; padding: 0; margin: 0; }
+.panel li, .node li { font-size: .82rem; color: var(--dim); line-height: 1.55; }
+
+/* Standalone container card with a title */
+.box { background: var(--s); border: 1px solid var(--bd); border-radius: 10px; padding: 14px 16px; }
+
+/* Vertical connector between stacked blocks, optional label */
+.down {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font: 400 .8rem/1 var(--mono); color: var(--dim);
+}
+.down::before { content: "\2193"; font-size: 1.3rem; color: var(--c); }
+
+/* Coloured node card */
+.node {
+  --k: var(--blue);
+  position: relative;
+  background: var(--s);
+  border: 2px solid var(--k);
+  border-radius: 9px;
+  padding: 12px 14px;
+  text-align: center;
+  min-width: 0;
+}
+.node-t { font: 700 .9rem/1.3 var(--mono); color: var(--k); margin-bottom: 6px; }
+.node-l { font-size: .82rem; color: var(--dim); line-height: 1.55; margin: 0; }
+.node .out { color: var(--k); font-weight: 500; }
+.node.soft { border-width: 1.5px; text-align: left; }
+
+/* Pipeline: one row with arrows when there is room, a column otherwise */
+.flow { display: grid; gap: 28px; grid-template-columns: 1fr; }
+.flow > * { position: relative; }
+.flow > * + *::before {
+  content: "\2193";
+  position: absolute; left: 50%; top: -25px; transform: translateX(-50%);
+  font: 1.2rem/1 var(--mono); color: var(--c);
+}
+@container (min-width: 700px) {
+  .flow { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+  .flow > * + *::before { content: "\2192"; left: -22px; top: 50%; transform: translateY(-50%); }
+}
+
+/* Step cards (numbered by their titles); .counted adds a step number */
+.steps { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); counter-reset: step; }
+.steps.counted > .node { counter-increment: step; }
+.steps.counted > .node::before {
+  content: counter(step);
+  position: absolute; top: -11px; left: 12px;
+  width: 22px; height: 22px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--k); color: var(--bg);
+  font: 700 .72rem/1 var(--mono);
+}
+
+/* Chips: small tinted labels */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chips.center { justify-content: center; }
+.chip {
+  --k: var(--blue);
+  display: inline-flex; flex-direction: column; align-items: center;
+  font: 500 .8rem/1.35 var(--mono);
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--k) 45%, transparent);
+  border-radius: 6px;
+  padding: 5px 10px;
+  text-align: center;
+}
+.chip small { font: 400 .74rem/1.3 var(--sans); color: var(--dim); }
+.chip.lg { font-size: .9rem; font-weight: 600; padding: 8px 18px; border-width: 2px; background: var(--s); }
+.sep { color: var(--c); font: 1rem/1 var(--mono); }
+
+/* Figure wrapper for SVG. .fig-scroll keeps a minimum drawing width
+   (--minw, default 640px) and scrolls sideways on phones instead of
+   shrinking text to nothing. */
+.fig svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.fig-scroll { overflow-x: auto; }
+.fig-scroll svg { min-width: var(--minw, 640px); }
+
+/* ── Small screens ──────────────────────────────────────────────────── */
+
+@media (max-width: 600px) {
+  body { padding: 20px 16px 60px; }
+  .card-body { padding: 12px; }
+  .bar { padding: 6px 10px; gap: 6px; }
+}
+</style>
+
+<style>
+/* Page-specific visualization styles only (see STYLE.md). */
+.ftabs{display:flex;flex-wrap:wrap;margin-bottom:12px}
+.ftabs button{flex:1;min-width:150px;padding:8px 10px;font:400 .76rem/1.4 var(--mono);cursor:pointer;
+  border:1px solid var(--bd);background:var(--s2);color:var(--dim)}
+.ftabs button:first-child{border-radius:6px 0 0 6px}
+.ftabs button:last-child{border-radius:0 6px 6px 0}
+.ftabs button+button{border-left:0}
+.ftabs button.on{background:var(--blue);color:var(--bg);border-color:var(--blue)}
+
+.sliders{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-bottom:10px;
+  font:400 .78rem/1.4 var(--mono);color:var(--fg)}
+.sliders label{display:flex;align-items:center;gap:8px}
+.sliders input[type=range]{width:170px;accent-color:var(--blue)}
+.sliders output{min-width:3ch;color:var(--h);font-weight:600}
+
+.htbl{width:100%;border-collapse:collapse;font-size:.82rem}
+.htbl th,.htbl td{border-bottom:1px solid var(--bd);padding:7px 10px;text-align:left;vertical-align:top}
+.htbl th{font:600 .76rem/1.4 var(--mono);color:var(--h);background:var(--s2)}
+.htbl td code{white-space:nowrap}
+.tblwrap{overflow-x:auto}
+
+.eqs{font:400 .8rem/1.75 var(--mono);color:var(--fg)}
+.eqs b{color:var(--h);font-weight:600}
+.verdict{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:5px;font:600 .8rem/1.4 var(--mono);
+  color:var(--bg);background:var(--violet)}
+
+details.more{margin-top:12px;border:1px solid var(--bd);border-radius:8px;background:var(--s)}
+details.more>summary{cursor:pointer;padding:10px 14px;font:600 .8rem/1.4 var(--mono);color:var(--h)}
+details.more>div{padding:0 16px 12px;font-size:.84rem;line-height:1.7}
+
+.diffs li{margin-bottom:.45rem;font-size:.84rem;line-height:1.6}
+.ca1{color:var(--blue);font-weight:600}
+.ca2{color:var(--green);font-weight:600}
+.cx{color:var(--rose);font-weight:600}
+.cz{color:var(--amber);font-weight:600}
+.cc{color:var(--violet);font-weight:600}
+.dimtxt{color:var(--dim)}
+</style>
+</head>
+<body>
+
+<h1>Pairwise Symmetry Reasoning for MAPF: Rectangle, Target and Corridor (CBSH-RTC)</h1>
+<p class="sub">How CBS detects three families of pairwise symmetric collisions and removes each family with one split · barrier, length and range constraints · generalized variants · code walk-through of CBSH2-RTC</p>
+
+<div class="tldr">
+  <strong>TLDR:</strong> CBS-based optimal MAPF solvers stall on <em>pairwise symmetries</em>: two agents have many equally short paths and every combination collides, so CBS branches on collision after collision before it can prove that one agent must yield.
+  The paper names three recurring patterns (rectangle, target, corridor), detects each from the agents' paths and MDDs, and splits the CT node once with a stronger pair of constraints: barrier constraints across a rectangle's exit border, length constraints on an agent parked at its target, and range constraints on a corridor's exit.
+  Each pair is mutually disjunctive (no two collision-free paths can violate both), so a single split prunes the whole family of colliding path pairs while CBS stays complete and optimal.
+  Generalized versions handle non-rectangular crossing areas on planar graphs, pseudo-corridors, and corridors that contain start or target vertices; together they make CBSH-RTC.
+  <span class="cite">Jiaoyang Li, Daniel Harabor, Peter J. Stuckey, Hang Ma, Graeme Gange, Sven Koenig. <em>Artificial Intelligence</em> 301, 103574, 2021 (extends AAAI 2019 and ICAPS 2020 papers). Read from arXiv v1, which lists the first, second, third and last authors.<br>
+  <a href="https://doi.org/10.1016/j.artint.2021.103574" target="_blank" rel="noopener">doi:10.1016/j.artint.2021.103574</a> · <a href="https://arxiv.org/abs/2103.07116" target="_blank" rel="noopener">arXiv:2103.07116</a> · <a href="https://github.com/Jiaoyang-Li/CBSH2-RTC" target="_blank" rel="noopener">Code (CBSH2-RTC, authors')</a> · Background: <a href="cbs.html">CBS</a>, <a href="cbsh-wdg.html">CBSH, MDDs and WDG</a></span>
+</div>
+
+<nav class="jump">
+  <a href="#setup">Splitting rule</a>
+  <a href="#symmetry">Why CBS stalls</a>
+  <a href="#rect">Rectangle</a>
+  <a href="#gr">Generalized rectangle</a>
+  <a href="#target">Target</a>
+  <a href="#corridor">Corridor</a>
+  <a href="#gcorridor">Generalized corridor</a>
+  <a href="#framework">Framework</a>
+  <a href="#properties">Properties</a>
+  <a href="#limits">Limitations</a>
+  <a href="#code">Code map</a>
+</nav>
+
+<!-- 1 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="setup">
+  <div class="sec-d" style="background:var(--blue)">1</div>
+  <h2>The splitting rule: mutually disjunctive constraints</h2>
+</div>
+<p class="section-intro">MAPF here is the classic variant: 4-neighbour grids in the examples, vertex and swapping (edge) conflicts, agents stay at their targets, minimise the sum of path lengths. CBS resolves one conflict per CT node by giving each child one constraint. The whole paper rests on one rule for replacing that pair with something stronger: two constraint sets are <strong>mutually disjunctive</strong> if no pair of conflict-free paths violates both. Splitting on such a pair keeps every solution in at least one child (Lemma 1, Theorem 2).</p>
+
+<div class="dg">
+  <div class="cells">
+    <div class="node soft" style="--k:var(--dim)">
+      <div class="node-t">Standard CBS split</div>
+      <p class="node-l">Child 1: ⟨a₁, v, t⟩ · Child 2: ⟨a₂, v, t⟩</p>
+      <p class="node-l">Removes <em>one</em> collision. If both agents have equally short paths that collide elsewhere, each child just collides somewhere else.</p>
+      <p class="node-l out">one split per colliding path pair</p>
+    </div>
+    <div class="node soft" style="--k:var(--violet)">
+      <div class="node-t">Symmetry-breaking split</div>
+      <p class="node-l">Child 1: constraint set C₁ on a₁ · Child 2: C₂ on a₂, with C₁, C₂ mutually disjunctive</p>
+      <p class="node-l">Each set blocks a whole family of paths, chosen so that any a₁-path violating C₁ and any a₂-path violating C₂ must collide.</p>
+      <p class="node-l out">one split per symmetric conflict</p>
+    </div>
+  </div>
+</div>
+
+<div class="card"><div class="card-body tblwrap">
+<table class="htbl">
+  <tr><th>Constraint</th><th>Meaning</th><th>Used for</th></tr>
+  <tr><td><span class="cc">barrier</span> B(aᵢ, Rᵢ, R<sub>g</sub>)</td><td>a set of vertex constraints along one border of the crossing area, each at the timestep aᵢ would reach that cell</td><td>rectangle (Sec. 5–6)</td></tr>
+  <tr><td><span class="cc">length</span> lᵢ &gt; t &nbsp;|&nbsp; lᵢ ≤ t</td><td>aᵢ finishes after t &nbsp;|&nbsp; aᵢ finishes by t, and no other agent may be at gᵢ at or after t</td><td>target, corridor-target (Sec. 7, 9.3)</td></tr>
+  <tr><td><span class="cc">range</span> ⟨aᵢ, v, [t<sub>min</sub>, t<sub>max</sub>]⟩</td><td>aᵢ may not be at v at any timestep in the range</td><td>corridor (Sec. 8–9)</td></tr>
+</table>
+</div></div>
+<p>Conflicts are still ranked <strong>cardinal</strong> (both children cost more), <strong>semi-cardinal</strong> or <strong>non-cardinal</strong>, using MDDs (the DAG of all of an agent's shortest paths under the node's constraints; a <strong>singleton</strong> is a level with one MDD node). See the <a href="cbsh-wdg.html">CBSH page</a> for both.</p>
+
+<!-- 2 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="symmetry">
+  <div class="sec-d" style="background:var(--rose)">2</div>
+  <h2>Why CBS stalls: one rectangle, many collisions</h2>
+</div>
+<p class="section-intro">A <strong>pairwise symmetry</strong> arises when two agents have many shortest paths and every combination collides. Standard CBS must enumerate the combinations before it can prove that one agent has to wait. This replays Fig. 2 of the paper: two agents, a 2×2 crossing area, and the CT that CBS builds.</p>
+
+<div class="card" id="ct-card">
+  <div class="card-body">
+    <div class="fig fig-scroll" style="--minw:600px"><svg id="ct-svg" viewBox="0 0 700 290" role="img" aria-label="Grid and constraint tree for the rectangle example"></svg></div>
+    <div class="legend">
+      <span class="legend-i"><span class="ldot" style="background:var(--blue)"></span>a₁ (s₁ A2 → g₁ D3)</span>
+      <span class="legend-i"><span class="ldot" style="background:var(--green)"></span>a₂ (s₂ B1 → g₂ C4)</span>
+      <span class="legend-i"><span class="ldot" style="background:var(--amber)"></span>conflicting area</span>
+      <span class="legend-i"><span class="ldot" style="background:var(--rose)"></span>conflict in the shown plan</span>
+      <span class="legend-i"><span class="ldot" style="background:var(--violet)"></span>constraint</span>
+    </div>
+  </div>
+  <div class="bar"><button type="button" data-prev>◀ Prev</button><span class="slab"></span><button type="button" data-next>Next ▶</button></div>
+  <div class="desc"></div>
+</div>
+
+<!-- 3 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="rect">
+  <div class="sec-d" style="background:var(--amber)">3</div>
+  <h2>Rectangle reasoning: barriers on the exit borders</h2>
+</div>
+<p class="section-intro">For Manhattan-optimal agents moving the same way on both axes, the <strong>rectangle</strong> is the overlap of their start–target bounding boxes (Definition 4): both reach every cell in it at the same timestep. Corners: R<sub>s</sub> nearest the starts, R<sub>g</sub> nearest the targets, R₁ and R₂ on the far side from S₁ and S₂. Every a₁ path that crosses its <strong>exit border</strong> R₁R<sub>g</sub> must have entered through R<sub>s</sub>R₂, so it crosses every a₂ path that uses R₂R<sub>g</sub> (Properties 1–2). Branching on those two barriers resolves the rectangle at once.</p>
+
+<div class="card">
+  <div class="card-body">
+    <div class="tabs ftabs" data-group="rect">
+      <button type="button" class="tab on" data-v="a">(a) cardinal</button>
+      <button type="button" class="tab" data-v="b">(b) semi-cardinal</button>
+      <button type="button" class="tab" data-v="c">(c) non-cardinal</button>
+    </div>
+    <div class="cells">
+      <div class="fig"><svg id="rect-svg" viewBox="0 0 300 236" role="img" aria-label="Rectangle conflict examples from Fig. 3"></svg>
+        <p class="cap">Fig. 3 grids: x is the row (down), y the column. Barrier cells outlined in violet.</p></div>
+      <div class="panel"><div class="panel-t">Identify · resolve · classify</div><div class="eqs" id="rect-eqs"></div></div>
+    </div>
+  </div>
+</div>
+
+<details class="more"><summary>Why the exit borders, not the entrance borders?</summary><div>
+Barrier constraints on the entrance borders need not be mutually disjunctive, so a pair of conflict-free paths could violate both and the split would lose completeness (footnote 1). The exit borders carry the crossing argument: any path that reaches the exit border must already have crossed the opposite entrance border (Property 1).
+</div></details>
+
+<!-- 4 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="gr">
+  <div class="sec-d" style="background:var(--amber)">4</div>
+  <h2>Beyond whole rectangles: path segments and generalized rectangles</h2>
+</div>
+<p class="section-intro">Technique I misses rectangles when paths are not Manhattan-optimal end to end. <strong>Rectangle reasoning II</strong> (Algorithm 1) reruns the same test with MDD singletons as start and target nodes. <strong>Generalized rectangle reasoning</strong> (Sec. 6) drops the rectangle shape: it grows the crossing area straight from the MDDs and checks the crossing argument along its border, so it works on any planar graph.</p>
+
+<div class="card" id="gr-card">
+  <div class="card-body">
+    <div class="fig fig-scroll" style="--minw:420px"><svg id="gr-svg" viewBox="0 0 490 300" role="img" aria-label="Schematic generalized rectangle"></svg></div>
+    <p class="cap">Schematic (not from the paper): a staircase-shaped conflicting area with one obstacle hole, a₁ entering from the left, a₂ from above.</p>
+  </div>
+  <div class="bar"><button type="button" data-prev>◀ Prev</button><span class="slab"></span><button type="button" data-next>Next ▶</button></div>
+  <div class="desc"></div>
+</div>
+
+<details class="more"><summary>Technique II: why its barriers are restricted to MDD nodes (Example 3)</summary><div>
+With singletons as start and target nodes, a longer path of a₂ can skip its start singleton S₂ yet still reach a constrained border node. In the paper's Fig. 5, a₂ must wait once; the full barrier would forbid node ((4,4),4), which no shortest path uses, and so cut off a conflict-free pair. The fix: B(aᵢ, Rᵢ, R<sub>g</sub>) contains only the border nodes that are in MDDᵢ. By Property 3, any path through such a node passes through Sᵢ, which restores the crossing argument (Properties 4–6). Algorithm 1 also requires the two start singletons to lie on different sides of the rectangle (Eq. 7) and S₁ ≠ S₂, prefers cardinal over semi over non-cardinal and then the larger area, and only returns barriers that block both current paths.
+</div></details>
+
+<!-- 5 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="target">
+  <div class="sec-d" style="background:var(--teal)">5</div>
+  <h2>Target reasoning: branch on the path length</h2>
+</div>
+<p class="section-intro">A <strong>target conflict</strong> is a vertex conflict that happens after one agent has reached its target and stays there (Definition 8). A vertex constraint only pushes the passing agent back one timestep at a time. Instead, split on the parked agent's path length: either it finishes later (l₂ &gt; t), or it finishes by t and its target becomes an obstacle to everyone else from t on (l₂ ≤ t). Fig. 9's instance:</p>
+
+<div class="card" id="tg-card">
+  <div class="card-body">
+    <div class="fig fig-scroll" style="--minw:560px"><svg id="tg-svg" viewBox="0 0 620 230" role="img" aria-label="Target conflict example"></svg></div>
+  </div>
+  <div class="bar"><button type="button" data-prev>◀ Prev</button><span class="slab"></span><button type="button" data-next>Next ▶</button></div>
+  <div class="desc"></div>
+</div>
+<p>The low level enforces bounds e ≤ lᵢ ≤ u: it may not finish before e, it finishes between e and u only on a fresh arrival at gᵢ (otherwise it would just wait at the target), and it reports no solution past u. A target conflict is classified from its underlying vertex conflict, but is never non-cardinal: the l &gt; t child always costs more.</p>
+
+<!-- 6 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="corridor">
+  <div class="sec-d" style="background:var(--cyan)">6</div>
+  <h2>Corridor reasoning: range constraints at the exits</h2>
+</div>
+<p class="section-intro">A <strong>corridor</strong> is a chain of degree-2 vertices plus its two endpoints; its length k is the distance between the endpoints (Definition 9). Two agents crossing it in opposite directions get a <strong>corridor conflict</strong>. One must let the other through: CBS discovers that one wait at a time, while range constraints at the exits state it in one split.</p>
+
+<div class="card" id="co-card">
+  <div class="card-body">
+    <div class="fig fig-scroll" style="--minw:560px"><svg id="co-svg" viewBox="0 0 620 270" role="img" aria-label="Corridor conflict example"></svg></div>
+  </div>
+  <div class="bar"><button type="button" data-prev>◀ Prev</button><span class="slab"></span><button type="button" data-next>Next ▶</button></div>
+  <div class="desc"></div>
+</div>
+
+<h3>The range bound as a function of corridor length and bypass</h3>
+<p>Let a₁ exit at e₁ and a₂ at e₂, with earliest arrivals t₁(e₁), t₂(e₂) and earliest bypass arrivals t′₁(e₁), t′₂(e₂) (paths that avoid the corridor). If a₂ goes first, a₁ can reach e₁ no earlier than min(t′₁(e₁), t₂(e₂) + 1 + k), so the split is ⟨a₁, e₁, [0, min(t′₁(e₁) − 1, t₂(e₂) + k)]⟩ versus the mirror constraint on a₂. The slider uses Fig. 11's layout stretched to corridor length k, where each agent reaches its exit at k + 1.</p>
+<div class="card">
+  <div class="card-body">
+    <div class="sliders">
+      <label>corridor length k <input type="range" id="k-in" min="2" max="10" value="3"><output id="k-out">3</output></label>
+      <label>bypass arrival t′₁(e₁) <input type="range" id="tb-in" min="4" max="9" value="9"><output id="tb-out">∞</output></label>
+    </div>
+    <div class="fig fig-scroll" style="--minw:560px"><svg id="k-svg" viewBox="0 0 640 128" role="img" aria-label="Range constraint timeline"></svg></div>
+    <div class="eqs" id="k-eqs"></div>
+  </div>
+</div>
+
+<!-- 7 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="gcorridor">
+  <div class="sec-d" style="background:var(--cyan)">7</div>
+  <h2>Generalized corridor reasoning</h2>
+</div>
+<p class="section-intro">Basic corridor detection stops at a start or target vertex and ignores corridors of length 1, so three cases still need many splits. Algorithm 3 handles all three: it checks that the agents <em>must cross</em> (their entrance order and exit order are reversed) and picks the constraint pair by case.</p>
+
+<div class="card">
+  <div class="card-body">
+    <div class="tabs ftabs" data-group="gc">
+      <button type="button" class="tab on" data-v="p">pseudo-corridor (Fig. 12)</button>
+      <button type="button" class="tab" data-v="s">start inside (Fig. 13a)</button>
+      <button type="button" class="tab" data-v="t">corridor-target (Fig. 14a)</button>
+    </div>
+    <div class="cells">
+      <div class="fig"><svg id="gc-svg" viewBox="0 0 320 250" role="img" aria-label="Generalized corridor examples"></svg></div>
+      <div class="panel"><div class="panel-t" id="gc-title"></div><div class="eqs" id="gc-eqs"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 8 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="framework">
+  <div class="sec-d" style="background:var(--violet)">8</div>
+  <h2>Putting it together: Algorithm 4 and conflict priority</h2>
+</div>
+<p class="section-intro">Every vertex or edge conflict found while expanding a CT node goes through the same cascade; the first technique that recognises it supplies the two constraint sets. Then the conflict to branch on is picked by cardinality first and symmetry type second.</p>
+
+<div class="dg">
+  <div class="flow">
+    <div class="node" style="--k:var(--cyan)"><div class="node-t">1 · Corridor?</div><p class="node-l">Algorithm 3: corridor, corridor-target or pseudo-corridor</p><p class="node-l out">range / length sets</p></div>
+    <div class="node" style="--k:var(--teal)"><div class="node-t">2 · Target?</div><p class="node-l">t ≥ an agent's path length</p><p class="node-l out">l &gt; t | l ≤ t</p></div>
+    <div class="node" style="--k:var(--amber)"><div class="node-t">3 · Rectangle?</div><p class="node-l">only semi-/non-cardinal vertex conflicts; generalized rectangle</p><p class="node-l out">barrier pair</p></div>
+    <div class="node" style="--k:var(--dim)"><div class="node-t">4 · Standard</div><p class="node-l">plain vertex / edge split</p><p class="node-l out">⟨a₁,…⟩ | ⟨a₂,…⟩</p></div>
+  </div>
+  <div class="down">choose the conflict to branch on</div>
+  <div class="chips center">
+    <span class="chip lg" style="--k:var(--rose)">cardinal<small>then semi, then non</small></span>
+    <span class="sep">→</span>
+    <span class="chip" style="--k:var(--teal)">target<small>a child gains ≥ 1, often more</small></span>
+    <span class="chip" style="--k:var(--cyan)">corridor<small>children can gain &gt; 1</small></span>
+    <span class="chip" style="--k:var(--amber)">rectangle<small>usually ≤ 1</small></span>
+    <span class="chip" style="--k:var(--dim)">vertex / edge<small>last</small></span>
+  </div>
+  <p class="cap">Rectangle reasoning skips cardinal vertex conflicts: one vertex split already resolves those.</p>
+</div>
+
+<!-- 9 ─────────────────────────────────────────────────────────── -->
+<div class="sec" id="properties">
+  <div class="sec-d" style="background:var(--green)">9</div>
+  <h2>Properties</h2>
+</div>
+<ul class="diffs">
+  <li><strong>Completeness and optimality are preserved</strong> by every technique (Theorems 3–8). Each proof reduces to one statement: if one path violates C₁ and the other violates C₂, the two collide (Properties 2, 6, 7, 8, 9), so the constraint sets are mutually disjunctive and Theorem 2 applies.</li>
+  <li><strong>The children always differ from the parent.</strong> The rectangle, corridor and pseudo-corridor splits are used only when both current paths violate their constraint sets.</li>
+  <li><strong>Classification is exact for rectangles</strong> (barrier vs. MDD cut in the generalized version) but <strong>approximate for target and corridor conflicts</strong>, which inherit the class of the underlying vertex or edge conflict. The paper shows a non-cardinal corridor conflict whose two children both cost more (Sec. 8.3).</li>
+  <li><strong>Scope.</strong> Rectangle techniques I and II need 4-neighbour grids, generalized rectangle reasoning needs planar graphs, and target and corridor reasoning work on any graph.</li>
+</ul>
+
+<!-- 10 ────────────────────────────────────────────────────────── -->
+<div class="sec" id="limits">
+  <div class="sec-d" style="background:var(--rose)">10</div>
+  <h2>Limitations</h2>
+</div>
+<ul class="diffs">
+  <li><strong>Pairwise only.</strong> Some pairwise symmetries go undetected, and interactions among more than two agents in congested settings are not handled.</li>
+  <li><strong>Length constraints load the low level.</strong> l &gt; t can demand a long path, and l ≤ t turns gᵢ into an obstacle that may make other agents' targets unreachable. Space-time A* proves that only by enumerating every reachable (vertex, time) pair, which is the authors' explanation for target reasoning's poor showing on maze maps. They suggest SIPP as future work.</li>
+  <li><strong>Hand-crafted patterns.</strong> Each symmetry class needs its own detector. Mutex propagation finds cardinal symmetric conflicts automatically, but it misses semi- and non-cardinal ones, and the authors found it costlier per node.</li>
+  <li><strong>Classic MAPF only.</strong> k-robust MAPF, large agents and agents with different speeds (where a "chasing" symmetry appears) bring new symmetry types, which the paper lists as extensions.</li>
+</ul>
+
+<!-- 11 ────────────────────────────────────────────────────────── -->
+<div class="sec" id="code">
+  <div class="sec-d" style="background:var(--blue)">11</div>
+  <h2>Code map and code vs paper</h2>
+</div>
+<p class="section-intro">Repository <a href="https://github.com/Jiaoyang-Li/CBSH2-RTC" target="_blank" rel="noopener">Jiaoyang-Li/CBSH2-RTC</a> (commit a834df1). By default the driver runs WDG heuristics with bypassing, conflict prioritisation, target reasoning, GR and GC (<code>src/driver.cpp</code>).</p>
+<div class="card"><div class="card-body tblwrap">
+<table class="htbl">
+  <tr><th>Paper</th><th>Code</th><th>What it does</th></tr>
+  <tr><td>Algorithm 4</td><td><code>CBS::classifyConflicts</code> (CBS.cpp:216)</td><td>classifies each new conflict via MDD singletons, then tries corridor → target → rectangle → (mutex) → standard</td></tr>
+  <tr><td>Conflict priority</td><td><code>operator&lt;</code> (Conflict.cpp:94)</td><td>cardinality, then type mutex &gt; target &gt; corridor &gt; rectangle &gt; standard, then random</td></tr>
+  <tr><td>Target detection</td><td><code>CBS::findConflicts</code> (CBS.cpp:56), <code>Conflict::targetConflict</code></td><td>vertex conflict at or after an agent's last timestep → LEQLENGTH / GLENGTH pair on that agent</td></tr>
+  <tr><td>Length constraints</td><td><code>ConstraintTable::build</code> (ConstraintTable.cpp:113), <code>CBS::generateChild</code> (CBS.cpp:405)</td><td>l ≤ t sets length_max and closes the target to others from t; every agent at that vertex at or after t is replanned</td></tr>
+  <tr><td>Sec. 8 corridor</td><td><code>findCorridorConflict</code> (CorridorReasoning.cpp:39)</td><td>the paper's basic version (strategy C)</td></tr>
+  <tr><td>Algorithm 3</td><td><code>findCorridorTargetConflict</code> (:174), <code>findCorridor</code> (:313), <code>getTimeRanges</code> (:415)</td><td>finds the corridor through degree-2 vertices, runs the must-cross test, builds length or range sets</td></tr>
+  <tr><td>Algorithm 2</td><td><code>findPseudoCorridorConflict</code> (:119)</td><td>MDD singleton test, then the range pair with k = 1</td></tr>
+  <tr><td>Sec. 5 (R, RM)</td><td><code>findRectangleConflict</code> (RectangleReasoning.cpp:32, :61)</td><td>Eqs. 1–4 and 7, barrier generation, classification</td></tr>
+  <tr><td>Sec. 6 (GR)</td><td><code>findGenerealizedRectangleConflict</code> (:129) → <code>findOverlapArea</code> (:616), <code>scanPerimeter</code> (:697), <code>checkHoles</code> (:786), <code>generateConstraint</code> (:820), <code>blocked(MDD)</code> (:206)</td><td>Steps 1–5</td></tr>
+</table>
+</div></div>
+
+<h3>Code vs paper</h3>
+<ul class="diffs">
+  <li><strong>Corridor time terms.</strong> In arXiv v1, Algorithm 3 (lines 16–17) prints the bound as t₂(e₁) + dist(e₁, e₂), and Algorithm 2 indexes its endpoints the same way. Section 8's derivation and <code>getTimeRanges</code> both use the other agent's arrival at <em>its own</em> exit, t₂(e₂) + k. Only that form reproduces the paper's ⟨a₁, D3, [0, 7]⟩, so this page uses it.</li>
+  <li><strong>Pseudo-corridors.</strong> GC first runs the corridor-target routine on every conflict and falls back to the pseudo-corridor test when that fails. Algorithm 3 dispatches on corridor length 1 instead.</li>
+  <li><strong>Extra filters.</strong> The basic corridor test also requires |t₁ − t₂| ≤ k and bypasses strictly later than the corridor route. <code>getTimeRanges</code> drops ranges that would not block the current paths. Corridor-target returns nothing if l is below the agent's current path length.</li>
+  <li><strong>Rectangle I classification</strong> uses per-axis sign tests (S₁ − S₂)(G₁ − G₂) ≤ 0 instead of Eqs. 5–6. Both give the same class on all three Fig. 3 examples.</li>
+  <li><strong>GR</strong> checks holes in both directions (the paper checks only a₁'s hole entrances, Step 3) and rejects the conflict if either MDD visits the conflict cell at more than one timestep.</li>
+  <li><strong>Beyond the paper:</strong> only the highest-priority conflict per agent pair is kept (<code>removeLowPriorityConflicts</code>); mutex reasoning (off by default) ranks above target when on; disjoint-splitting variants DR and DC; and an optional SIPP low-level solver (<code>--sipp</code>, off by default), which the paper names as future work for target reasoning.</li>
+</ul>
+
+<script>
+(function(){
+const NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,text){
+  const e=document.createElementNS(NS,tag);
+  for(const k in attrs)e.setAttribute(k,attrs[k]);
+  if(text!==undefined)e.textContent=text;
+  return e;
+}
+function stepper(root,steps,render){
+  let i=0;
+  const prev=root.querySelector('[data-prev]'),next=root.querySelector('[data-next]');
+  const slab=root.querySelector('.slab'),desc=root.querySelector('.desc');
+  function show(){
+    render(steps[i],i);
+    desc.innerHTML='<strong>Step '+(i+1)+'.</strong> '+steps[i].d;
+    slab.textContent='Step '+(i+1)+' / '+steps.length;
+    prev.disabled=i===0;next.disabled=i===steps.length-1;
+  }
+  prev.onclick=()=>{if(i>0){i--;show();}};
+  next.onclick=()=>{if(i<steps.length-1){i++;show();}};
+  show();
+}
+function tabs(group,cb){
+  const bs=document.querySelectorAll('.tabs[data-group="'+group+'"] .tab');
+  bs.forEach(b=>b.onclick=()=>{bs.forEach(x=>x.classList.toggle('on',x===b));cb(b.dataset.v);});
+}
+const C={a1:'var(--blue)',a2:'var(--green)',x:'var(--rose)',z:'var(--amber)',k:'var(--violet)'};
+
+/* ── grid helper: letter columns + numeric rows (cell "B2") ── */
+function grid(svg,o){
+  const g={o:o};
+  const ci=n=>o.cols.indexOf(n[0]),ri=n=>o.rows.indexOf(n.slice(1));
+  g.c=n=>[o.x0+ci(n)*o.s+o.s/2,o.y0+ri(n)*o.s+o.s/2];
+  o.cols.forEach((c,i)=>svg.appendChild(el('text',{x:o.x0+i*o.s+o.s/2,y:o.y0-9,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},c)));
+  o.rows.forEach((r,i)=>svg.appendChild(el('text',{x:o.x0-12,y:o.y0+i*o.s+o.s/2+4,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},r)));
+  o.rows.forEach(r=>o.cols.forEach(c=>{
+    const n=c+r,[x,y]=g.c(n);
+    const bl=(o.blocked||[]).includes(n),ar=(o.area||[]).includes(n);
+    svg.appendChild(el('rect',{x:x-o.s/2,y:y-o.s/2,width:o.s,height:o.s,fill:bl?'var(--dim)':'var(--s)',stroke:'var(--bd)'}));
+    if(ar)svg.appendChild(el('rect',{x:x-o.s/2+1,y:y-o.s/2+1,width:o.s-2,height:o.s-2,fill:C.z,opacity:.28}));
+  }));
+  g.path=(cells,col,off)=>{
+    const pts=[];cells.forEach((n,i)=>{if(i===0||n!==cells[i-1])pts.push(g.c(n).map(v=>v+off).join(','));});
+    svg.appendChild(el('polyline',{points:pts.join(' '),fill:'none',stroke:col,'stroke-width':3,'stroke-linejoin':'round','stroke-linecap':'round',opacity:.8}));
+  };
+  g.start=(n,l,col)=>{const [x,y]=g.c(n);svg.appendChild(el('circle',{cx:x,cy:y,r:12,fill:col}));
+    svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':12,'font-weight':700,fill:'var(--bg)'},l));};
+  g.goal=(n,l,col)=>{const [x,y]=g.c(n);svg.appendChild(el('circle',{cx:x,cy:y,r:12,fill:'var(--s)',stroke:col,'stroke-width':2,'stroke-dasharray':'3 2'}));
+    svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':12,'font-weight':700,fill:col},l));};
+  g.vconf=n=>{const [x,y]=g.c(n);svg.appendChild(el('rect',{x:x-o.s/2+3,y:y-o.s/2+3,width:o.s-6,height:o.s-6,rx:4,fill:'none',stroke:C.x,'stroke-width':2.5}));};
+  g.econf=(a,b)=>{const [x1,y1]=g.c(a),[x2,y2]=g.c(b),mx=(x1+x2)/2,my=(y1+y2)/2,h=o.s/2-4;
+    const ln=x1===x2?{x1:mx-h,y1:my,x2:mx+h,y2:my}:{x1:mx,y1:my-h,x2:mx,y2:my+h};
+    svg.appendChild(el('line',Object.assign(ln,{stroke:C.x,'stroke-width':4,'stroke-linecap':'round'})));};
+  g.cons=(n,lbl,pos)=>{const [x,y]=g.c(n);
+    svg.appendChild(el('rect',{x:x-o.s/2+2,y:y-o.s/2+2,width:o.s-4,height:o.s-4,rx:3,fill:'none',stroke:C.k,'stroke-width':2,'stroke-dasharray':'5 3'}));
+    if(lbl)svg.appendChild(el('text',{x:x,y:y+(pos==='top'?-o.s/2+14:pos==='below'?o.s/2+17:o.s/2-6),'text-anchor':'middle','font-size':11,'font-weight':600,fill:C.k},lbl));};
+  return g;
+}
+function treeNode(svg,x,y,txt,kind,hl){
+  const w=kind==='leaf'?36:Math.max(44,txt.length*8+14),h=24;
+  svg.appendChild(el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:5,fill:hl?'var(--s2)':'var(--s)',
+    stroke:hl?'var(--h)':(kind==='leaf'?'var(--green)':'var(--c)'),'stroke-width':hl?2.5:1.5}));
+  svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':12,fill:kind==='leaf'?'var(--green)':'var(--h)','font-weight':kind==='leaf'?700:400},txt));
+}
+function drawTree(svg,T,show,hl){
+  Object.keys(T).forEach(id=>{const n=T[id];if(n.p&&show.includes(id)&&show.includes(n.p)){const p=T[n.p];
+    svg.appendChild(el('line',{x1:p.x,y1:p.y+12,x2:n.x,y2:n.y-12,stroke:'var(--c)','stroke-width':1.5}));}});
+  show.forEach(id=>{const n=T[id];treeNode(svg,n.x,n.y,n.t,n.leaf?'leaf':'node',id===hl);});
+}
+
+/* ── 2. CBS tree on the Fig. 2 rectangle ─────────────────── */
+(function(){
+  const svg=document.getElementById('ct-svg');
+  const T={R:{x:480,y:40,t:'B2'},N1:{x:380,y:100,t:'C2',p:'R'},N2:{x:580,y:100,t:'B3',p:'R'},
+    N1L:{x:330,y:160,t:'+1',leaf:1,p:'N1'},N1R:{x:420,y:160,t:'C3',p:'N1'},
+    N2L:{x:540,y:160,t:'C3',p:'N2'},N2R:{x:630,y:160,t:'+1',leaf:1,p:'N2'},
+    A:{x:390,y:220,t:'+1',leaf:1,p:'N1R'},B:{x:450,y:220,t:'+1',leaf:1,p:'N1R'},
+    D:{x:510,y:220,t:'+1',leaf:1,p:'N2L'},E:{x:570,y:220,t:'+1',leaf:1,p:'N2L'}};
+  const P1=['A2','B2','C2','D2','D3'],P2=['B1','B2','B3','B4','C4'];
+  const steps=[
+    {tree:['R'],hl:'R',node:'root',p1:P1,p2:P2,vc:'B2',cons:[],
+     d:'Both agents have cost 4 and meet at <span class="cx">B2</span> at t = 1. Every shortest path of <span class="ca1">a₁</span> crosses the <span class="cz">amber</span> 2×2 area left to right, every shortest path of <span class="ca2">a₂</span> crosses it top to bottom, and both reach each cell in it at the same timestep, so every combination collides somewhere inside. CBS only sees one vertex conflict, ⟨a₁, a₂, B2, 1⟩, and splits on it.'},
+    {tree:['R','N1','N2'],hl:'N1',node:'left child',p1:P1,p2:['B1','C1','C2','C3','C4'],vc:'C2',cons:[['B2','a₂ t1']],
+     d:'The left child forbids a₂ from B2 at t = 1 (left branches constrain a₂, as in Fig. 2). a₂ simply turns at C1 instead, at no extra cost, and now meets a₁ at <span class="cx">C2</span> at t = 2: same cost, new conflict.'},
+    {tree:['R','N1','N2','N1L','N1R'],hl:'N1R',node:'node C3',p1:['A2','B2','B3','C3','D3'],p2:['B1','C1','C2','C3','C4'],vc:'C3',cons:[['B2','a₂ t1'],['C2','a₁ t2']],
+     d:'Splitting on C2: blocking a₂ there forces it to wait (a <strong>+1</strong> leaf). Blocking a₁ moves its turn down to B3, and the agents meet at <span class="cx">C3</span> at t = 3. Each split only moves the collision to another cell of the rectangle.'},
+    {tree:['R','N1','N2','N1L','N1R','A','B'],hl:'N2',node:'right child',p1:['A2','A3','B3','C3','D3'],p2:P2,vc:'B3',cons:[['B2','a₁ t1']],
+     d:'The left subtree ends in +1 leaves only. Best-first search must still expand the root\'s right child, which costs no more than the root: a₁, kept out of B2 at t = 1, goes down via A3 first and hits a₂ at <span class="cx">B3</span> at t = 2.'},
+    {tree:Object.keys(T),hl:'N2L',node:'node C3',p1:['A2','A3','B3','C3','D3'],p2:['B1','B2','C2','C3','C4'],vc:'C3',cons:[['B2','a₁ t1'],['B3','a₂ t2']],
+     d:'That gives one more conflict at <span class="cx">C3</span> and two more +1 leaves. The finished tree has 5 expanded nodes and 6 leaves, all costing +1 (Fig. 2, middle), and only then is +1 proven optimal. The tree grows exponentially with the size of the rectangle (Fig. 2, right).'},
+    {rtc:true,node:'root',p1:P1,p2:P2,vc:null,cons:[['C2','a₁ t2'],['B3','a₂ t2']],
+     d:'Rectangle reasoning recognises the pattern and splits once with two <span class="cc">barrier constraints</span>. B(a₁, R₁, R<sub>g</sub>) = {⟨a₁, C2, 2⟩, ⟨a₁, C3, 3⟩} blocks a₁\'s exit border (column C). B(a₂, R₂, R<sub>g</sub>) = {⟨a₂, B3, 2⟩, ⟨a₂, C3, 3⟩} blocks a₂\'s (row 3). In either child the constrained agent must wait once, e.g. a₁ = [A2, A2, A3, B3, C3, D3], which no longer meets a₂: the conflict is resolved in a single branching step.'}
+  ];
+  stepper(document.getElementById('ct-card'),steps,s=>{
+    svg.innerHTML='';
+    const g=grid(svg,{cols:['A','B','C','D'],rows:['1','2','3','4'],x0:40,y0:58,s:48,area:['B2','C2','B3','C3']});
+    svg.appendChild(el('text',{x:136,y:20,'text-anchor':'middle','font-size':12,fill:'var(--h)','font-weight':600},'plan of '+s.node));
+    s.cons.forEach(c=>g.cons(c[0],c[1]));
+    if(s.rtc){g.cons('C3','a₁ t3','top');g.cons('C3','a₂ t3');}
+    g.path(s.p1,C.a1,-4);g.path(s.p2,C.a2,4);
+    if(s.vc)g.vconf(s.vc);
+    g.start('A2','s₁',C.a1);g.goal('D3','g₁',C.a1);g.start('B1','s₂',C.a2);g.goal('C4','g₂',C.a2);
+    svg.appendChild(el('line',{x1:258,y1:20,x2:258,y2:270,stroke:'var(--bd)'}));
+    if(s.rtc){
+      svg.appendChild(el('text',{x:480,y:20,'text-anchor':'middle','font-size':12,fill:'var(--h)','font-weight':600},'CT with rectangle reasoning'));
+      treeNode(svg,480,60,'rectangle B2–C3','node',false);
+      [[370,'B(a₁,R₁,Rg) · +1'],[590,'B(a₂,R₂,Rg) · +1']].forEach(([x,t])=>{
+        svg.appendChild(el('line',{x1:480,y1:72,x2:x,y2:118,stroke:'var(--c)','stroke-width':1.5}));
+        treeNode(svg,x,130,t,'node',false);});
+      svg.appendChild(el('text',{x:480,y:180,'text-anchor':'middle','font-size':12,fill:'var(--green)'},'both children conflict-free'));
+    }else{
+      svg.appendChild(el('text',{x:480,y:20,'text-anchor':'middle','font-size':12,fill:'var(--h)','font-weight':600},'CT built by CBS'));
+      drawTree(svg,T,s.tree,s.hl);
+    }
+  });
+})();
+
+/* ── 3. Rectangle tabs (Fig. 3) ─────────────────────────────── */
+(function(){
+  const svg=document.getElementById('rect-svg'),eqs=document.getElementById('rect-eqs');
+  const S1=[2,1],S2=[1,2],Rs=[2,2],Rg=[3,4],R1=[2,4],R2=[3,2];
+  const G={a:{G1:[3,5],G2:[4,4]},b:{G1:[3,4],G2:[4,5]},c:{G1:[4,4],G2:[3,5]}};
+  const s=44,x0=40,y0=40;
+  const cx=p=>[x0+(p[1]-1)*s+s/2,y0+(p[0]-1)*s+s/2];
+  const key=p=>p[0]+','+p[1];
+  function draw(v){
+    const {G1,G2}=G[v];svg.innerHTML='';
+    for(let y=1;y<=5;y++)svg.appendChild(el('text',{x:x0+(y-1)*s+s/2,y:y0-9,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},y));
+    for(let x=1;x<=4;x++)svg.appendChild(el('text',{x:x0-12,y:y0+(x-1)*s+s/2+4,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},x));
+    svg.appendChild(el('text',{x:x0+5*s+12,y:y0-9,'font-size':12,fill:'var(--dim)'},'y'));
+    svg.appendChild(el('text',{x:x0-12,y:y0+4*s+16,'text-anchor':'middle','font-size':12,fill:'var(--dim)'},'x'));
+    const bar1=[[2,4],[3,4]],bar2=[[3,2],[3,3],[3,4]];
+    const labels={};
+    const add=(p,t,col)=>{(labels[key(p)]=labels[key(p)]||[]).push([t,col]);};
+    add(S1,'S₁',C.a1);add(S2,'S₂',C.a2);add(G1,'G₁',C.a1);add(G2,'G₂',C.a2);
+    add(Rs,'Rs','var(--dim)');add(R1,'R₁','var(--dim)');add(R2,'R₂','var(--dim)');add(Rg,'Rg','var(--dim)');
+    for(let x=1;x<=4;x++)for(let y=1;y<=5;y++){
+      const [px,py]=cx([x,y]);const inR=x>=2&&x<=3&&y>=2&&y<=4;
+      svg.appendChild(el('rect',{x:px-s/2,y:py-s/2,width:s,height:s,fill:'var(--s)',stroke:'var(--bd)'}));
+      if(inR)svg.appendChild(el('rect',{x:px-s/2+1,y:py-s/2+1,width:s-2,height:s-2,fill:C.z,opacity:.28}));
+    }
+    [...bar1,...bar2].forEach(p=>{const [px,py]=cx(p);
+      svg.appendChild(el('rect',{x:px-s/2+3,y:py-s/2+3,width:s-6,height:s-6,rx:3,fill:'none',stroke:C.k,'stroke-width':2,'stroke-dasharray':'5 3'}));});
+    Object.keys(labels).forEach(k=>{const p=k.split(',').map(Number),[px,py]=cx(p),L=labels[k];
+      L.forEach((l,i)=>svg.appendChild(el('text',{x:px,y:py+4+(L.length>1?(i?9:-7):0),'text-anchor':'middle','font-size':12,'font-weight':l[1]==='var(--dim)'?400:700,fill:l[1]},l[0])));});
+    const d=(a,b)=>a-b;
+    const e5=[d(R1[0],Rg[0])===d(S1[0],G1[0]),d(R2[0],Rg[0])===d(S2[0],G2[0])];
+    const e6=[d(R1[1],Rg[1])===d(S1[1],G1[1]),d(R2[1],Rg[1])===d(S2[1],G2[1])];
+    const mark=b=>b?'<span class="ca2">holds</span>':'<span class="dimtxt">fails</span>';
+    const card=(e5[0]&&e6[1])||(e6[0]&&e5[1]);const any=e5[0]||e5[1]||e6[0]||e6[1];
+    const cls=card?'cardinal':any?'semi-cardinal':'non-cardinal';
+    const f=p=>'('+p[0]+','+p[1]+')';
+    eqs.innerHTML=
+      '<b>Identify</b> (Eqs. 1–4): both agents Manhattan-optimal, S₁=(2,1)→G₁='+f(G1)+', S₂=(1,2)→G₂='+f(G2)+', same direction on x and y ✓<br>'+
+      '<b>Rectangle</b>: R<sub>s</sub>=(2,2), R₁=(2,4), R₂=(3,2), R<sub>g</sub>=(3,4)<br>'+
+      '<b>Resolve</b>: B(a₁,R₁,R<sub>g</sub>) = {⟨a₁,(2,4),3⟩, ⟨a₁,(3,4),4⟩}<br>'+
+      '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;B(a₂,R₂,R<sub>g</sub>) = {⟨a₂,(3,2),2⟩, ⟨a₂,(3,3),3⟩, ⟨a₂,(3,4),4⟩}<br>'+
+      '<b>Classify</b> (Eqs. 5–6): does the rectangle span the agent\'s whole box on that axis?<br>'+
+      'i=1: R₁.x−R<sub>g</sub>.x = '+d(R1[0],Rg[0])+' vs S₁.x−G₁.x = '+d(S1[0],G1[0])+' → '+mark(e5[0])+'; '+
+      'R₁.y−R<sub>g</sub>.y = '+d(R1[1],Rg[1])+' vs S₁.y−G₁.y = '+d(S1[1],G1[1])+' → '+mark(e6[0])+'<br>'+
+      'i=2: R₂.x−R<sub>g</sub>.x = '+d(R2[0],Rg[0])+' vs S₂.x−G₂.x = '+d(S2[0],G2[0])+' → '+mark(e5[1])+'; '+
+      'R₂.y−R<sub>g</sub>.y = '+d(R2[1],Rg[1])+' vs S₂.y−G₂.y = '+d(S2[1],G2[1])+' → '+mark(e6[1])+'<br>'+
+      '<span class="verdict">'+cls+'</span><br>'+
+      (v==='a'?'One equation holds for each agent: every shortest path of both agents crosses the barrier, so both children cost +1.'
+       :v==='b'?'Only a₁ is boxed in. a₂ has an optimal bypass outside the rectangle, e.g. [(1,2),(1,3),(1,4),(1,5),(2,5),(3,5),(4,5)], but if other agents occupy that bypass, plain CBS keeps finding colliding paths (Example 2).'
+       :'Both agents have optimal bypasses, yet all shortest-path pairs that use the exit borders still collide, so the barriers remain a valid split.');
+  }
+  tabs('rect',draw);draw('a');
+})();
+
+/* ── 4. Generalized rectangle (schematic) ─────────────────────── */
+(function(){
+  const svg=document.getElementById('gr-svg');
+  const s=36,x0=34,y0=22;
+  const area=[[1,1],[1,2],[1,3],[2,1],[2,2],[2,3],[2,4],[3,1],[3,2],[3,4],[3,5],[4,2],[4,3],[4,4],[4,5],[5,3],[5,4],[5,5]];
+  const hole=[3,3],conf=[2,2],Rs=[1,1],Rg=[5,5],R1=[2,4],R2=[4,2];
+  const ent2=[[1,1],[1,2],[1,3],[2,4]],ent1=[[1,1],[2,1],[3,1],[4,2]];
+  const bar1=[[2,4],[3,5],[4,5],[5,5]],bar2=[[4,2],[5,3],[5,4],[5,5]];
+  const cx=p=>[x0+p[1]*s+s/2,y0+p[0]*s+s/2];
+  const inA=p=>area.some(q=>q[0]===p[0]&&q[1]===p[1]);
+  const steps=[
+    {k:1,d:'<strong>Find the area (Step 1).</strong> Project both MDDs onto the map. From the conflict cell <span class="cx">✕</span>, search outward over cells that <em>each</em> MDD visits at exactly one timestep, the same one for both agents (Definition 6). The result is the <span class="cz">conflicting area</span>: if both agents\' shortest paths share a cell in it, they collide there. It need not be rectangular, and it may have holes (the dark cell).'},
+    {k:2,d:'<strong>Entrance edges.</strong> During the search, record the MDD edges that enter the area from outside (Definition 7): <span class="ca1">blue</span> for a₁, which comes in from the left, and <span class="ca2">green</span> for a₂, which comes in from above. These are the solid lines of Fig. 7. Exit edges only matter later, for the classification.'},
+    {k:3,d:'<strong>Scan the border (Step 2).</strong> R<sub>s</sub> and R<sub>g</sub> are the border nodes with the smallest and largest timesteps, and they split the border into two sides. This is a generalized rectangle only if one side has entrances of a single agent and the other side has entrances of the other. The last entrance seen before R<sub>g</sub> on each side becomes R₁ (a₂\'s side) and R₂ (a₁\'s side). If one side has entrances of both agents, the agents could cross without meeting (Fig. 7c): Not-Rectangle.'},
+    {k:4,d:'<strong>Check holes (Step 3).</strong> Each hole\'s border is scanned for entrance edges. A hole with entrances of both agents would let them cross inside it at different timesteps (Fig. 7f): Not-Rectangle. A hole with entrances of at most one agent is fine (Fig. 7e). This obstacle has none.'},
+    {k:5,d:'<strong>Generate barriers (Step 4).</strong> <span class="cc">B(a₁, R₁, R<sub>g</sub>)</span> forbids a₁ the border nodes from R₁ to R<sub>g</sub> on a₂\'s entrance side, and B(a₂, R₂, R<sub>g</sub>) forbids a₂ the nodes from R₂ to R<sub>g</sub>, each at the timestep its MDD visits them. Any a₁ path that reaches its barrier entered on the blue side, so it must cross any such a₂ path inside the area (Property 7). The pair is kept only if both current paths violate it.'},
+    {k:6,d:'<strong>Classify (Step 5).</strong> For each agent, check whether its barrier cuts every start-to-goal path in its MDD (in the code, <code>blocked(MDD)</code> runs a DFS back from the goal that avoids barrier cells). If both barriers are cuts, the conflict is cardinal; one cut makes it semi-cardinal; none makes it non-cardinal. Looking only at exit edges is not enough, because an agent may have shortest paths that never enter the area.'}
+  ];
+  stepper(document.getElementById('gr-card'),steps,st=>{
+    svg.innerHTML='';
+    for(let r=0;r<7;r++)for(let c=0;c<7;c++){const [x,y]=cx([r,c]);
+      const isH=r===hole[0]&&c===hole[1];
+      svg.appendChild(el('rect',{x:x-s/2,y:y-s/2,width:s,height:s,fill:isH?'var(--dim)':'var(--s)',stroke:'var(--bd)'}));
+      if(inA([r,c]))svg.appendChild(el('rect',{x:x-s/2+1,y:y-s/2+1,width:s-2,height:s-2,fill:C.z,opacity:.3}));}
+    const [qx,qy]=cx(conf);svg.appendChild(el('text',{x:qx,y:qy+5,'text-anchor':'middle','font-size':15,'font-weight':700,fill:C.x},'✕'));
+    if(st.k>=2){
+      ent2.forEach(p=>{const [x,y]=cx(p);svg.appendChild(el('line',{x1:x-s/2+3,y1:y-s/2,x2:x+s/2-3,y2:y-s/2,stroke:C.a2,'stroke-width':4,'stroke-linecap':'round'}));
+        svg.appendChild(el('line',{x1:x,y1:y-s/2-12,x2:x,y2:y-s/2-3,stroke:C.a2,'stroke-width':1.5}));});
+      ent1.forEach(p=>{const [x,y]=cx(p);svg.appendChild(el('line',{x1:x-s/2,y1:y-s/2+3,x2:x-s/2,y2:y+s/2-3,stroke:C.a1,'stroke-width':4,'stroke-linecap':'round'}));
+        svg.appendChild(el('line',{x1:x-s/2-12,y1:y,x2:x-s/2-3,y2:y,stroke:C.a1,'stroke-width':1.5}));});
+    }
+    if(st.k>=5){
+      bar1.forEach(p=>{const [x,y]=cx(p);svg.appendChild(el('rect',{x:x-s/2+3,y:y-s/2+3,width:s-6,height:s-6,rx:3,fill:'none',stroke:C.k,'stroke-width':2,'stroke-dasharray':'5 3'}));});
+      bar2.forEach(p=>{const [x,y]=cx(p);svg.appendChild(el('rect',{x:x-s/2+6,y:y-s/2+6,width:s-12,height:s-12,rx:3,fill:'none',stroke:C.k,'stroke-width':2}));});
+    }
+    if(st.k>=3){
+      [[Rs,'Rs'],[Rg,'Rg'],[R1,'R₁'],[R2,'R₂']].forEach(([p,t])=>{const [x,y]=cx(p);
+        svg.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':12,'font-weight':700,fill:'var(--h)'},t));});
+    }
+    if(st.k===4){const [x,y]=cx(hole);svg.appendChild(el('rect',{x:x-s/2-2,y:y-s/2-2,width:s+4,height:s+4,fill:'none',stroke:'var(--h)','stroke-width':2}));}
+    // side panel
+    const px=300;let y=40;
+    const line=(t,col,b)=>{svg.appendChild(el('text',{x:px,y:y,'font-size':12,fill:col||'var(--fg)','font-weight':b?600:400},t));y+=20;};
+    line(['§6.2.1 · grow area','§6.2.1 · entrances','§6.2.2 · scan border','§6.2.3 · holes','§6.2.4 · barriers','§6.2.5 · classify'][st.k-1],'var(--h)',1);
+    if(st.k>=2){line('a₁ entrances: left side',C.a1);line('a₂ entrances: top side',C.a2);}
+    if(st.k>=3){line('side Rs→R₁→Rg: a₂ only');line('side Rs→R₂→Rg: a₁ only');}
+    if(st.k>=4){line('hole: no entrances ✓');}
+    if(st.k>=5){line('dashed: B(a₁,R₁,Rg)',C.k);line('solid:  B(a₂,R₂,Rg)',C.k);}
+    if(st.k>=6){y+=6;line('cut MDD₁? cut MDD₂?','var(--h)',1);line('2 cuts → cardinal');line('1 cut  → semi-cardinal');line('0 cuts → non-cardinal');}
+  });
+})();
+
+/* ── 5. Target reasoning (Fig. 9) ───────────────────────────── */
+(function(){
+  const svg=document.getElementById('tg-svg');
+  const T={R:{x:440,y:44,t:'D2'},L:{x:380,y:96,t:'+3',leaf:1,p:'R'},Rr:{x:500,y:96,t:'D2',p:'R'},
+    RL:{x:450,y:148,t:'+5',leaf:1,p:'Rr'},RR:{x:550,y:148,t:'D2',p:'Rr'},
+    RRL:{x:510,y:200,t:'+7',leaf:1,p:'RR'},RRR:{x:590,y:200,t:'+7',leaf:1,p:'RR'}};
+  const P1=['A2','B2','C2','D2','E2'],P2=['C2','D2'];
+  const steps=[
+    {tree:['R'],hl:'R',node:'root',p1:P1,p2:P2,vc:'D2',cons:[],
+     d:'<span class="ca2">a₂</span> reaches its target D2 at t = 1 and stays there. <span class="ca1">a₁</span>\'s only route to E2 runs through D2 (E1 and E3 are blocked), so they collide at <span class="cx">D2</span> at t = 3, after a₂ has finished: a <strong>target conflict</strong>.'},
+    {tree:['R','L','Rr'],hl:'L',node:'left child',p1:P1,p2:['C2','C3','C3','C2','D2'],vc:null,cons:[['D2','a₂ t3']],
+     d:'Plain CBS. The left child forbids a₂ from D2 at t = 3, so a₂ steps aside and returns: [C2, C3, C3, C2, D2], which is conflict-free and costs <strong>+3</strong>.'},
+    {tree:['R','L','Rr'],hl:'Rr',node:'right child',p1:['A2','A2','B2','C2','D2','E2'],p2:P2,vc:'D2',cons:[['D2','a₁ t3']],
+     d:'The right child forbids a₁ from D2 at t = 3. a₁ waits once and passes at t = 4 instead, e.g. [A2, A2, B2, C2, D2, E2], but a₂ is still parked there: a new conflict at <span class="cx">D2</span>. This child costs only +1, so best-first search expands it before the +3 leaf.'},
+    {tree:Object.keys(T),hl:'RR',node:'root',p1:P1,p2:P2,vc:'D2',cons:[],
+     d:'CBS keeps pushing a₁\'s arrival back one timestep per split, producing leaves with suboptimal +5 and +7 solutions (Fig. 9, right), before the +3 leaf is proven optimal. The tree grows with the distance between s₁ and g₂, and multiplicatively when the pattern repeats with more agents (Sec. 7).'},
+    {rt:true,node:'l₂ ≤ 3 child (a₁: none)',p1:[],p2:P2,vc:null,cons:[['D2','D2 closed t ≥ 3','below']],
+     d:'Target reasoning splits on a₂\'s path length instead. <strong>l₂ &gt; 3</strong>: a₂ may finish only after t = 3, giving the same +3 path. <strong>l₂ ≤ 3</strong>: a₂ keeps its path, and every other agent is barred from D2 at all t ≥ 3 (dashed violet, shown for this child), so a₁ has no path to E2 and the child is pruned. The symmetry is gone in one branching step.'}
+  ];
+  stepper(document.getElementById('tg-card'),steps,s=>{
+    svg.innerHTML='';
+    const g=grid(svg,{cols:['A','B','C','D','E'],rows:['1','2','3'],x0:40,y0:64,s:48,blocked:['E1','E3'],area:['D2']});
+    svg.appendChild(el('text',{x:160,y:22,'text-anchor':'middle','font-size':12,fill:'var(--h)','font-weight':600},'plan of '+s.node));
+    s.cons.forEach(c=>g.cons(c[0],c[1],c[2]));
+    g.path(s.p1,C.a1,-4);g.path(s.p2,C.a2,4);
+    if(s.vc)g.vconf(s.vc);
+    g.start('A2','s₁',C.a1);g.goal('E2','g₁',C.a1);g.start('C2','s₂',C.a2);g.goal('D2','g₂',C.a2);
+    svg.appendChild(el('line',{x1:300,y1:16,x2:300,y2:220,stroke:'var(--bd)'}));
+    if(s.rt){
+      svg.appendChild(el('text',{x:460,y:22,'text-anchor':'middle','font-size':12,fill:'var(--h)','font-weight':600},'CT with target reasoning'));
+      treeNode(svg,460,56,'target D2','node',false);
+      svg.appendChild(el('line',{x1:460,y1:68,x2:385,y2:108,stroke:'var(--c)','stroke-width':1.5}));
+      svg.appendChild(el('line',{x1:460,y1:68,x2:540,y2:108,stroke:'var(--c)','stroke-width':1.5}));
+      treeNode(svg,385,120,'l₂ > 3 · +3','node',false);
+      treeNode(svg,540,120,'l₂ ≤ 3 · pruned','node',true);
+    }else{
+      svg.appendChild(el('text',{x:460,y:22,'text-anchor':'middle','font-size':12,fill:'var(--h)','font-weight':600},'CT built by CBS'));
+      drawTree(svg,T,s.tree,s.hl);
+    }
+  });
+})();
+
+/* ── 6. Corridor reasoning (Fig. 11) ────────────────────────── */
+(function(){
+  const svg=document.getElementById('co-svg');
+  const BL=['B1','C1','B2','C2','B4','C4','B5','C5'];
+  const P1=['A4','A3','B3','C3','D3','D4'],P2=['D2','D3','C3','B3','A3','A2'];
+  const steps=[
+    {p1:P1,p2:P2,ec:['B3','C3'],tc:[2,3],cons:[],
+     d:'The only link between column A and column D is row 3: a <strong>corridor</strong> with C₀ = {B3, C3}, endpoints A3 and D3, and length k = 3. a₁ goes A→D and a₂ goes D→A; on their shortest paths they swap across edge (B3, C3) at t = 3: an <span class="cx">edge conflict</span> (red in the timeline).'},
+    {p1:['A4','A3','B3','B3','C3','D3','D4'],p2:P2,vc:'B3',tc:[3],cons:[],
+     d:'Plain CBS forbids that edge move for one agent. a₁ now waits once, e.g. [A4, A3, B3, B3, C3, D3, D4], but every single-wait path still meets a₂ in the corridor (here at B3, t = 3). CBS has to branch at least four times, and only 2 of the 16 leaves in Fig. 11 are optimal. The tree grows exponentially with k.'},
+    {p1:P1,p2:P2,ec:['B3','C3'],tc:[2,3],cons:[['D3','[0,7]'],['A3','[0,7]']],
+     d:'Corridor reasoning. Each agent reaches its exit at t₁(D3) = t₂(A3) = 4, and there is no bypass (t′ = ∞). If a₂ goes first, a₁ cannot reach D3 before t₂(A3) + 1 + k = 8. So the split is <span class="cc">⟨a₁, D3, [0, min(∞ − 1, 4 + 3)]⟩ = [0, 7]</span> versus <span class="cc">⟨a₂, A3, [0, 7]⟩</span>. Any a₁ path that reaches D3 by t = 7 collides with any a₂ path that reaches A3 by t = 7 (Property 8).'},
+    {p1:['A4','A4','A4','A4','A4','A3','B3','C3','D3','D4'],p2:P2,tc:[],cons:[['D3','[0,7]']],
+     d:'In the child with a₁\'s range constraint, a₁ waits at its start for 4 timesteps and then crosses: [A4, A4, A4, A4, A4, A3, B3, C3, D3, D4]. It reaches D3 at t = 8, cost +4, with no conflict. It waits at A4 rather than inside the corridor because the low level breaks ties toward fewer conflicts. The other child is symmetric, so the corridor conflict is resolved in one branching step.'}
+  ];
+  stepper(document.getElementById('co-card'),steps,s=>{
+    svg.innerHTML='';
+    const g=grid(svg,{cols:['A','B','C','D'],rows:['1','2','3','4','5'],x0:40,y0:34,s:44,blocked:BL,area:['A3','B3','C3','D3']});
+    s.cons.forEach(c=>g.cons(c[0],c[1]));
+    g.path(s.p1,C.a1,-4);g.path(s.p2,C.a2,4);
+    if(s.ec)g.econf(s.ec[0],s.ec[1]);
+    if(s.vc)g.vconf(s.vc);
+    g.start('A4','s₁',C.a1);g.goal('D4','g₁',C.a1);g.start('D2','s₂',C.a2);g.goal('A2','g₂',C.a2);
+    // timeline
+    const tx=300,tw=27,ty=60;
+    svg.appendChild(el('text',{x:tx,y:30,'font-size':12,fill:'var(--h)','font-weight':600},'location per timestep'));
+    for(let t=0;t<10;t++){
+      svg.appendChild(el('text',{x:tx+40+t*tw+tw/2,y:ty-8,'text-anchor':'middle','font-size':11,fill:'var(--dim)'},t));
+      const hot=s.tc.includes(t);
+      [[s.p1,C.a1,0],[s.p2,C.a2,1]].forEach(([p,col,r])=>{
+        const y=ty+r*30;
+        svg.appendChild(el('rect',{x:tx+40+t*tw,y:y,width:tw,height:26,fill:hot?'var(--s2)':'var(--s)',stroke:hot?C.x:'var(--bd)','stroke-width':hot?2:1}));
+        const loc=p[Math.min(t,p.length-1)];
+        svg.appendChild(el('text',{x:tx+40+t*tw+tw/2,y:y+17,'text-anchor':'middle','font-size':11,fill:col,'font-weight':t>=p.length-1?400:600},loc));
+      });
+    }
+    svg.appendChild(el('text',{x:tx+30,y:ty+17,'text-anchor':'end','font-size':12,fill:C.a1,'font-weight':700},'a₁'));
+    svg.appendChild(el('text',{x:tx+30,y:ty+47,'text-anchor':'end','font-size':12,fill:C.a2,'font-weight':700},'a₂'));
+    const len1=s.p1.length-1,len2=s.p2.length-1;
+    svg.appendChild(el('text',{x:tx,y:ty+86,'font-size':12,fill:'var(--fg)'},'lengths: a₁ '+len1+', a₂ '+len2+' (root 5, 5)'));
+    svg.appendChild(el('text',{x:tx,y:ty+108,'font-size':12,fill:'var(--dim)'},'corridor A3–D3, k = 3'));
+  });
+})();
+
+/* ── 6b. Range bound slider ───────────────────────────────── */
+(function(){
+  const kin=document.getElementById('k-in'),tin=document.getElementById('tb-in');
+  const svg=document.getElementById('k-svg'),eq=document.getElementById('k-eqs');
+  function upd(){
+    const k=+kin.value;
+    tin.min=k+2;tin.max=2*k+3;if(+tin.value<k+2)tin.value=k+2;if(+tin.value>2*k+3)tin.value=2*k+3;
+    const tb=+tin.value,none=tb===2*k+3;
+    document.getElementById('k-out').textContent=k;
+    document.getElementById('tb-out').textContent=none?'∞':tb;
+    const t1=k+1,t2=k+1,wait=t2+1+k,first=none?wait:Math.min(tb,wait);
+    const bound=Math.min(none?Infinity:tb-1,t2+k);
+    const T=3*k+5,x0=40,W=570,X=t=>x0+t*W/T;
+    svg.innerHTML='';
+    svg.appendChild(el('line',{x1:X(0),y1:70,x2:X(T),y2:70,stroke:'var(--c)','stroke-width':1.5}));
+    for(let t=0;t<=T;t++){
+      svg.appendChild(el('line',{x1:X(t),y1:66,x2:X(t),y2:74,stroke:'var(--c)'}));
+      if(t%(k>6?2:1)===0)svg.appendChild(el('text',{x:X(t),y:92,'text-anchor':'middle','font-size':11,fill:'var(--dim)'},t));
+    }
+    svg.appendChild(el('rect',{x:X(0),y:56,width:X(bound+1)-X(0),height:28,fill:C.k,opacity:.18}));
+    svg.appendChild(el('text',{x:X(0)+4,y:50,'font-size':12,fill:C.k,'font-weight':600},'a₁ barred from e₁ for t ∈ [0, '+bound+']'));
+    svg.appendChild(el('circle',{cx:X(t1),cy:70,r:7,fill:'var(--s)',stroke:C.a1,'stroke-width':2,'stroke-dasharray':'3 2'}));
+    svg.appendChild(el('text',{x:X(t1),y:106,'text-anchor':'middle','font-size':11,fill:C.a1},'old t='+t1));
+    svg.appendChild(el('circle',{cx:X(first),cy:70,r:7,fill:C.a1}));
+    svg.appendChild(el('text',{x:X(first),y:122,'text-anchor':'middle','font-size':11,fill:C.a1,'font-weight':700},'new t='+first));
+    eq.innerHTML='t₁(e₁) = t₂(e₂) = k + 1 = '+t1+' · t′₁(e₁) = '+(none?'∞':tb)+'<br>'+
+      'bound = min(t′₁(e₁) − 1, t₂(e₂) + k) = min('+(none?'∞':tb-1)+', '+(t2+k)+') = <b>'+bound+'</b><br>'+
+      'earliest arrival of a₁ at e₁ in this child = '+first+' ('+(first===wait?'wait for a₂ to clear the corridor':'take the bypass')+'), so a₁ gains at least <b>+'+(first-t1)+'</b>'+
+      (k===3&&none?'<br>k = 3 without a bypass is Fig. 11: range [0, 7], +4.':'');
+  }
+  kin.oninput=upd;tin.oninput=upd;upd();
+})();
+
+/* ── 7. Generalized corridor tabs ─────────────────────────────── */
+(function(){
+  const svg=document.getElementById('gc-svg'),eqs=document.getElementById('gc-eqs'),ttl=document.getElementById('gc-title');
+  const BL=['B1','C1','B2','C2','B4','C4','B5','C5'];
+  const D={
+    p:{t:'Pseudo-corridor: a corridor of length 1',
+       g:{cols:['A','B','C','D','E','F'],rows:['1','2','3','4'],s:44,blocked:['B3','C3','D3','E3','B4','C4','D4','E4'],area:['C2','D2']},
+       s1:'A3',g1:'F4',s2:'F3',g2:'A4',p1:['A3','A2','B2','C2','D2','E2','F2','F3','F4'],p2:['F3','F2','E2','D2','C2','B2','A2','A3','A4'],
+       ec:['C2','D2'],cons:[['D2','[0,5]'],['C2','[0,5]']],
+       h:'Edge conflict (C2, D2) at t = 4. Any single wait, wherever it is taken, leads to another collision, so CBS branches again (Fig. 12).<br>'+
+         '<b>Algorithm 2</b> first checks that both MDDs are singletons at t − 1 and t, which is cheap. Then:<br>'+
+         't₁(D2) = t₂(C2) = 4; avoiding edge (C2, D2) via row 1 gives t′ = 6<br>'+
+         'c₁ = ⟨a₁, D2, [0, min(6 − 1, 4 + 1)]⟩ = [0, 5]<br>c₂ = ⟨a₂, C2, [0, 5]⟩<br>'+
+         'Each child costs +2, matching Fig. 12\'s optimal leaves. These conflicts are not limited to maps with corridors. <span class="dimtxt">(bounds computed with Sec. 9.1\'s formula, as in <code>getTimeRanges</code>)</span>'},
+    s:{t:'Start vertex inside the corridor',
+       g:{cols:['A','B','C','D'],rows:['1','2','3','4','5'],s:40,blocked:BL,area:['A3','B3','C3','D3']},
+       s1:'B3',g1:'D4',s2:'D2',g2:'A2',p1:['B3','C3','D3','D4'],p2:['D2','D3','C3','B3','A3','A2'],
+       ec:['C3','D3'],cons:[['D3','[0,7]'],['A3','[0,5]']],
+       h:'Edge conflict (C3, D3) at t = 2.<br>'+
+         '<b>Basic technique</b> stops at s₁, sees corridor {B3, C3, D3} with k = 2, and gives ⟨a₁, D3, [0, 5]⟩ | ⟨a₂, B3, [0, 4]⟩. The a₁ child then has no conflict-free shortest path: a₁ must back out to A4 and let a₂ pass (Example 9).<br>'+
+         '<b>Generalized</b>: walk the corridor through start vertices (A3–D3, k = 3) and keep it only if the agents must cross (entrance order B3 &lt; D3, exit order D3 &gt; A3).<br>'+
+         't₁(D3) = 2, t₂(A3) = 4, no bypass:<br>⟨a₁, D3, [0, 4 + 3]⟩ = [0, 7] | ⟨a₂, A3, [0, 2 + 3]⟩ = [0, 5]<br>'+
+         '<span class="dimtxt">(ranges computed with the Sec. 8 formula; the paper gives the basic ranges only)</span>'},
+    t:{t:'Corridor-target: g₁ inside the corridor',
+       g:{cols:['A','B','C','D'],rows:['1','2','3','4','5'],s:40,blocked:BL,area:['A3','B3','C3','D3']},
+       s1:'A4',g1:'C3',s2:'D2',g2:'A2',p1:['A4','A3','B3','C3'],p2:['D2','D3','C3','B3','A3','A2'],
+       ec:['B3','C3'],cons:[['C3',''],['A3','']],
+       h:'Edge conflict (B3, C3) at t = 3. a₂ must pass C3 before a₁ parks there for good.<br>'+
+         '<b>Basic technique</b> stops at g₁: ⟨a₁, C3, [0, 6]⟩ | ⟨a₂, B3, [0, 5]⟩ does not resolve it in one split (Example 10).<br>'+
+         '<b>Algorithm 3, case 1</b>: l = min over both endpoints e of max(t₁(e) − 1, t₂(e)) + dist(e, g₁)<br>'+
+         'via A3: max(1 − 1, 4) + 2 = 6 · via D3: max(4 − 1, 1) + 1 = 4 → <b>l = 4</b><br>'+
+         'C₁ = {l₁ &gt; 4}<br>C₂ = {l₁ ≤ 4, ⟨a₂, A3, [0, t′₂(A3) − 1]⟩}, t′₂(A3) = ∞<br>'+
+         'In C₂ a₂ can never reach A3, so that child is pruned. C₁ makes a₁ arrive after a₂ has passed. <span class="dimtxt">(l computed from the paper\'s formula; the same value comes out of <code>findCorridorTargetConflict</code>)</span>'}
+  };
+  function draw(v){
+    const d=D[v];svg.innerHTML='';ttl.textContent=d.t;
+    const o=Object.assign({x0:36,y0:30},d.g);
+    const g=grid(svg,o);
+    d.cons.forEach(c=>g.cons(c[0],c[1]));
+    g.path(d.p1,C.a1,-4);g.path(d.p2,C.a2,4);
+    g.econf(d.ec[0],d.ec[1]);
+    g.start(d.s1,'s₁',C.a1);g.goal(d.g1,'g₁',C.a1);g.start(d.s2,'s₂',C.a2);g.goal(d.g2,'g₂',C.a2);
+    eqs.innerHTML=d.h;
+  }
+  tabs('gc',draw);draw('p');
+})();
+})();
+</script>
+</body>
+</html>

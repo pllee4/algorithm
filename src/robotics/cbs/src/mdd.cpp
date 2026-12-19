@@ -13,6 +13,7 @@
 #include <array>
 #include <limits>
 #include <queue>
+#include <unordered_map>
 #include <unordered_set>
 
 #include "algorithm/robotics/shared_type/constraint_table.hpp"
@@ -109,25 +110,33 @@ MDD::MDD(const std::vector<std::vector<bool>> &free,
                      [&goal](const Coordinate &c) { return !(c == goal); }),
       last_level.end());
 
-  // Backward pass: prune cells that cannot reach a surviving next level.
+  // Backward pass: prune cells that cannot reach a surviving next level,
+  // recording the edges to the cells that survive.
+  children_.resize(levels_.size());
+  children_.back().assign(levels_.back().size(), {});
   for (int t = optimal_cost - 1; t >= 0; --t) {
-    const auto surviving = std::unordered_set<Coordinate, CoordinateHash>(
-        levels_[t + 1].begin(), levels_[t + 1].end());
+    auto surviving = std::unordered_map<Coordinate, int, CoordinateHash>{};
+    for (int i = 0; i < static_cast<int>(levels_[t + 1].size()); ++i)
+      surviving.emplace(levels_[t + 1][i], i);
     auto pruned = std::vector<Coordinate>{};
+    auto pruned_children = std::vector<std::vector<int>>{};
     for (const auto &location : levels_[t]) {
       auto successors = FreeNeighbors(location, width, height, free);
       successors.push_back(location);
-      bool has_child = false;
+      auto children = std::vector<int>{};
       for (const auto &next : successors) {
-        if (surviving.count(next) > 0 &&
-            !constraint_table.IsBlocked(location, next, t + 1)) {
-          has_child = true;
-          break;
-        }
+        const auto it = surviving.find(next);
+        if (it != surviving.end() &&
+            !constraint_table.IsBlocked(location, next, t + 1))
+          children.push_back(it->second);
       }
-      if (has_child) pruned.push_back(location);
+      if (!children.empty()) {
+        pruned.push_back(location);
+        pruned_children.push_back(std::move(children));
+      }
     }
     levels_[t] = std::move(pruned);
+    children_[t] = std::move(pruned_children);
   }
 }
 
@@ -142,6 +151,60 @@ int MDD::GetNumLevels() const { return static_cast<int>(levels_.size()); }
 
 const std::vector<Coordinate> &MDD::GetLevel(int timestep) const {
   return levels_.at(timestep);
+}
+
+const std::vector<int> &MDD::GetChildren(int timestep, int index) const {
+  return children_.at(timestep).at(index);
+}
+
+bool SyncMDDs(const MDD &mdd1, const MDD &mdd2) {
+  // `shorter` parks on its goal once it runs out of levels
+  const auto &shorter =
+      (mdd1.GetNumLevels() <= mdd2.GetNumLevels()) ? mdd1 : mdd2;
+  const auto &longer = (&shorter == &mdd1) ? mdd2 : mdd1;
+  const int num_short = shorter.GetNumLevels();
+  const int num_long = longer.GetNumLevels();
+  for (int t = 0; t < num_long; ++t) {
+    if (longer.GetWidth(t) == 0 || shorter.GetWidth(std::min(t, num_short - 1)) == 0)
+      return false;  // no path at this cost
+  }
+  if (num_short == 0) return false;
+
+  // coexist[i]: nodes of `longer` that node i of `shorter` can share a
+  // timestep with, on some pair of conflict-free paths so far.
+  auto coexist = std::vector<std::vector<int>>{{0}};
+  for (int t = 1; t < num_long; ++t) {
+    const bool parked = (t >= num_short);
+    const auto &prev_cells = shorter.GetLevel(std::min(t - 1, num_short - 1));
+    const auto &cells = shorter.GetLevel(std::min(t, num_short - 1));
+    const auto &prev_others = longer.GetLevel(t - 1);
+    const auto &others = longer.GetLevel(t);
+
+    auto next = std::vector<std::vector<int>>(cells.size());
+    auto seen = std::vector<std::vector<bool>>(
+        cells.size(), std::vector<bool>(others.size(), false));
+    bool any = false;
+    for (int p = 0; p < static_cast<int>(prev_cells.size()); ++p) {
+      static const auto kStay = std::vector<int>{0};
+      const auto &children = parked ? kStay : shorter.GetChildren(t - 1, p);
+      for (const int i : children) {
+        for (const int q : coexist[p]) {
+          for (const int j : longer.GetChildren(t - 1, q)) {
+            if (cells[i] == others[j]) continue;  // vertex conflict
+            if (cells[i] == prev_others[q] && prev_cells[p] == others[j])
+              continue;  // edge conflict
+            if (seen[i][j]) continue;
+            seen[i][j] = true;
+            next[i].push_back(j);
+            any = true;
+          }
+        }
+      }
+    }
+    if (!any) return false;
+    coexist = std::move(next);
+  }
+  return true;
 }
 
 }  // namespace pllee4::graph

@@ -81,8 +81,33 @@ class MDD {
   /** @brief Cells at the given timestep. */
   [[nodiscard]] const std::vector<Coordinate> &GetLevel(int timestep) const;
 
+  /**
+   * @brief Edges out of one cell of the MDD.
+   *
+   * @param timestep Level of the cell, below the last level.
+   * @param index Position of the cell in GetLevel(timestep).
+   * @return Positions in GetLevel(timestep + 1) the cell can move to.
+   */
+  [[nodiscard]] const std::vector<int> &GetChildren(int timestep,
+                                                    int index) const;
+
  private:
   std::vector<std::vector<Coordinate>> levels_;
+  /// children_[t][i]: edges from levels_[t][i] into levels_[t + 1].
+  std::vector<std::vector<std::vector<int>>> children_;
 };
+
+/**
+ * @brief Checks whether two agents can both keep their MDD's cost.
+ *
+ * Merges the two MDDs level by level (as CBSH2-RTC's SyncMDDs), keeping for
+ * each cell of one the cells of the other it can coexist with without a
+ * vertex or edge conflict. The agent with the shorter MDD parks on its goal
+ * afterwards. If a whole level empties, every pair of optimal paths
+ * collides and the agents are dependent: this is the DG heuristic's edge.
+ *
+ * @return true if a conflict-free pair of optimal paths exists.
+ */
+[[nodiscard]] bool SyncMDDs(const MDD &mdd1, const MDD &mdd2);
 
 }  // namespace pllee4::graph

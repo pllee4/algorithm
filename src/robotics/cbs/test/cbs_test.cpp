@@ -195,3 +195,113 @@ TEST(CBS, CrossingAgents) {
   EXPECT_TRUE(IsConflictFree(r.solution));
   EXPECT_GE(r.cost, 9);
 }
+
+// ---- options: every configuration stays optimal ----
+
+namespace {
+struct Case {
+  int width;
+  int height;
+  std::vector<Coordinate> obstacles;
+  std::vector<Agent> agents;
+  int soc;
+};
+
+/// 7x3 corridor: row y=1 is the only way between the two side columns.
+std::vector<Coordinate> CorridorObstacles() {
+  auto obstacles = std::vector<Coordinate>{};
+  for (int x = 1; x <= 5; ++x) {
+    obstacles.push_back(Coordinate{x, 0});
+    obstacles.push_back(Coordinate{x, 2});
+  }
+  return obstacles;
+}
+
+std::vector<CBSOptions> AllOptions() {
+  auto all = std::vector<CBSOptions>{};
+  for (auto h : {HeuristicType::kZero, HeuristicType::kCG, HeuristicType::kDG,
+                 HeuristicType::kWDG}) {
+    for (int flags = 0; flags < 8; ++flags) {
+      auto options = CBSOptions{};
+      options.heuristic = h;
+      options.bypass = (flags & 1) != 0;
+      options.corridor_reasoning = (flags & 2) != 0;
+      options.rectangle_reasoning = (flags & 4) != 0;
+      all.push_back(options);
+    }
+  }
+  return all;
+}
+}  // namespace
+
+TEST(CBS, EveryOptionFindsTheOptimalCost) {
+  // Expected costs cross-checked against CBSH2-RTC.
+  const auto cases = std::vector<Case>{
+      {3, 2, {}, {{{0, 0}, {2, 0}}, {{2, 0}, {0, 0}}}, 6},
+      {3, 2, {}, {{{0, 0}, {1, 0}}, {{2, 0}, {0, 0}}}, 5},
+      {3, 3, {{1, 0}, {1, 2}}, {{{0, 0}, {2, 0}}, {{0, 2}, {2, 2}}}, 9},
+      {7, 3, CorridorObstacles(), {{{0, 0}, {6, 2}}, {{6, 0}, {0, 2}}}, 23},
+      {8, 8, {}, {{{6, 1}, {1, 7}}, {{7, 2}, {0, 5}}}, 22},
+  };
+  for (const auto &options : AllOptions()) {
+    for (const auto &c : cases) {
+      const auto r = CBS(c.width, c.height, c.obstacles, c.agents, options)
+                         .Solve(5000);
+      ExpectOptimal(r, c.soc);
+      EXPECT_EQ(r.lower_bound, c.soc);
+    }
+  }
+}
+
+// ---- symmetry reasoning ----
+
+TEST(CBS, CorridorReasoningResolvesTheSwapAtOnce) {
+  // Two agents swap sides through a 5-cell corridor; one must wait outside.
+  // Vertex splits push the conflict one cell at a time, a range split
+  // decides who goes first in one step.
+  const auto agents = std::vector<Agent>{{{0, 0}, {6, 2}}, {{6, 0}, {0, 2}}};
+  auto without = CBSOptions{};
+  without.corridor_reasoning = false;
+  const auto plain = CBS(7, 3, CorridorObstacles(), agents, without).Solve();
+  const auto corridor = CBS(7, 3, CorridorObstacles(), agents).Solve();
+  ExpectOptimal(plain, 23);
+  ExpectOptimal(corridor, 23);
+  EXPECT_LT(corridor.expanded, plain.expanded);
+}
+
+TEST(CBS, RectangleReasoningResolvesTheCrossingAtOnce) {
+  // Two agents cross an empty 8x8 grid diagonally in the same direction:
+  // every pair of shortest paths collides inside the shared rectangle.
+  const auto agents = std::vector<Agent>{{{6, 1}, {1, 7}}, {{7, 2}, {0, 5}}};
+  auto without = CBSOptions{};
+  without.rectangle_reasoning = false;
+  without.bypass = false;
+  auto with = without;
+  with.rectangle_reasoning = true;
+  const auto plain = CBS(8, 8, {}, agents, without).Solve();
+  const auto rectangle = CBS(8, 8, {}, agents, with).Solve();
+  ExpectOptimal(plain, 22);
+  ExpectOptimal(rectangle, 22);
+  EXPECT_LT(rectangle.expanded, plain.expanded);
+}
+
+// ---- limits ----
+
+TEST(CBS, NodeLimitReturnsAnAdmissibleLowerBound) {
+  auto options = CBSOptions{};
+  options.heuristic = HeuristicType::kZero;
+  options.corridor_reasoning = false;
+  options.bypass = false;
+  options.node_limit = 3;
+  const auto agents = std::vector<Agent>{{{0, 0}, {6, 2}}, {{6, 0}, {0, 2}}};
+  const auto r = CBS(7, 3, CorridorObstacles(), agents, options).Solve();
+  EXPECT_FALSE(r.solved);
+  EXPECT_LE(r.expanded, 3);
+  EXPECT_GE(r.lower_bound, 16);  // both agents' independent costs
+  EXPECT_LE(r.lower_bound, 23);
+}
+
+TEST(CBS, UnsolvableReportsUnsolvableBound) {
+  CBS cbs(3, 1, {Coordinate{1, 0}}, {{Coordinate{0, 0}, Coordinate{2, 0}}});
+  EXPECT_EQ(cbs.Solve().lower_bound, CBS::kUnsolvable);
+}

@@ -58,6 +58,18 @@ ConstraintTable::ConstraintTable(const std::vector<Constraint> &constraints,
                      if (AgentApplies(c.agent, agent))
                        min_length_ = std::max(min_length_, c.t + 1);
                    },
+                   [this, agent](const RangeConstraint &c) {
+                     if (AgentApplies(c.agent, agent))
+                       ranges_[c.cell].emplace_back(c.t_min, c.t + 1);
+                   },
+                   [this, agent](const BarrierConstraint &c) {
+                     if (!AgentApplies(c.agent, agent)) return;
+                     for (const auto &state : DecodeBarrier(c)) {
+                       vertex_.insert(state);
+                       if (state.at == goal_)
+                         holding_time_ = std::max(holding_time_, state.t + 1);
+                     }
+                   },
                },
                constraint);
     latest_constraint_ = std::max(latest_constraint_, GetTimestep(constraint));

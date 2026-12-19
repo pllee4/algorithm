@@ -18,11 +18,14 @@
 #include <memory>
 #include <optional>
 #include <queue>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "algorithm/robotics/astar_variant/map_storage.hpp"
 #include "algorithm/robotics/path_finder/path_finder_interface.hpp"
+#include "algorithm/robotics/shared_type/conflict_avoidance_table.hpp"
 #include "algorithm/robotics/shared_type/constraint.hpp"
 #include "algorithm/robotics/shared_type/constraint_table.hpp"
 #include "algorithm/robotics/shared_type/data_type.hpp"
@@ -82,7 +85,7 @@ class SpaceTimeAstar : public PathFinderInterface {
 
   /**
    * @brief Clears the occupied grid, start and destination, constraints, max
-   * timestep and the search. The map size is kept.
+   * timestep, conflict avoidance table and the search. The map size is kept.
    */
   void Reset() override;
 
@@ -110,6 +113,17 @@ class SpaceTimeAstar : public PathFinderInterface {
   void SetMaxTimestep(const int max_timestep);
 
   /**
+   * @brief Sets where the other agents are, to break ties between equally
+   * short paths in favour of the fewest collisions with them.
+   *
+   * The table is not copied and must outlive the search; nullptr (the
+   * default) turns tie-breaking off. It never changes the path cost.
+   *
+   * @param cat The other agents' paths, or nullptr.
+   */
+  void SetConflictAvoidanceTable(const ConflictAvoidanceTable *cat);
+
+  /**
    * @brief Expands the best node on the open list, like StepOverPathFinding(),
    * but keeps the timestep of what it added.
    * @return The states this step added to the open list (possibly none), or
@@ -129,6 +143,7 @@ class SpaceTimeAstar : public PathFinderInterface {
     Coordinate loc;  ///< Cell.
     int t;           ///< Timestep; equals g under unit costs.
     int parent;      ///< Index into nodes_, -1 for the root.
+    int conflicts;   ///< Collisions with the CAT from the root to here.
   };
 
   /**
@@ -138,9 +153,10 @@ class SpaceTimeAstar : public PathFinderInterface {
    * "expand later".
    */
   struct OpenEntry {
-    int f;     ///< t + h(loc).
-    int t;     ///< Timestep, for tie-breaking.
-    int node;  ///< Index into nodes_.
+    int f;          ///< t + h(loc).
+    int conflicts;  ///< Collisions with the CAT, for tie-breaking.
+    int t;          ///< Timestep, for tie-breaking.
+    int node;       ///< Index into nodes_.
     /**
      * @brief Orders entries for std::priority_queue.
      * @param other Entry to compare with.
@@ -148,7 +164,9 @@ class SpaceTimeAstar : public PathFinderInterface {
      */
     bool operator<(const OpenEntry &other) const {
       if (f != other.f) return f > other.f;  // min-heap on f
-      return t < other.t;  // tie-break: prefer larger g (smaller h)
+      if (conflicts != other.conflicts)
+        return conflicts > other.conflicts;  // tie-break: fewer collisions
+      return t < other.t;  // then prefer larger g (smaller h)
     }
   };
 
@@ -196,6 +214,20 @@ class SpaceTimeAstar : public PathFinderInterface {
    */
   [[nodiscard]] int Heuristic(const Coordinate &c) const;
 
+  /**
+   * @brief Identifies a search state for duplicate detection.
+   *
+   * After the latest constraint nothing changes over time, so (loc, t) for
+   * any t past it is the same state, and the earliest one dominates: it can
+   * wait in place to become any later one. Without this the search would
+   * never end when constraints seal the goal off forever.
+   *
+   * @param loc Cell.
+   * @param t Timestep.
+   * @return (loc, t) with t capped at static_after_.
+   */
+  [[nodiscard]] State Key(const Coordinate &loc, int t) const;
+
   /// Cardinal moves in the order +x, -x, +y, -y. The order decides which of
   /// several equally short paths is returned, so it is not the order of
   /// GetMotionConstraint(MotionConstraintType::CARDINAL_MOTION).
@@ -207,6 +239,7 @@ class SpaceTimeAstar : public PathFinderInterface {
   std::vector<Constraint> constraints_;  ///< See SetConstraints().
   int agent_{-1};                        ///< See SetAgent().
   int max_timestep_{kNoTimestepLimit};   ///< See SetMaxTimestep().
+  const ConflictAvoidanceTable *cat_{nullptr};  ///< See SetConflictAvoidanceTable().
   Coordinate start_{};                   ///< Start cell, at timestep 0.
   Coordinate dest_{};                    ///< Destination cell.
   bool start_and_end_set_{false};        ///< Start and destination are set.
@@ -215,8 +248,12 @@ class SpaceTimeAstar : public PathFinderInterface {
   std::optional<ConstraintTable>
       constraint_table_;     ///< Constraints of the search; set once it begins.
   std::vector<Node> nodes_;  ///< Every node generated so far.
-  std::unordered_set<State, StateHash>
-      generated_;                        ///< (loc, t) already generated.
+  /// Earliest (t, collisions) of any node generated at each Key(). A state is
+  /// only generated again when it is reached sooner or with fewer collisions.
+  std::unordered_map<State, std::pair<int, int>, StateHash> generated_;
+  std::unordered_set<State, StateHash> closed_;  ///< Key()s expanded.
+  /// From this timestep on no constraint changes, see Key().
+  int static_after_{0};
   std::priority_queue<OpenEntry> open_;  ///< Open list.
   int goal_node_{-1};                    ///< nodes_ index of goal, else -1.
 };

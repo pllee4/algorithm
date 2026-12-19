@@ -87,6 +87,20 @@ struct Conflict {
    */
   static Conflict Target(int parked, int passer, const Coordinate &goal,
                          int t);
+
+  /**
+   * @brief Corridor conflict: `c1` and `c2` keep one agent out of the
+   * corridor while the other crosses, see corridor_reasoning.hpp.
+   */
+  static Conflict Corridor(int a1, int a2, int t, std::vector<Constraint> c1,
+                           std::vector<Constraint> c2);
+
+  /**
+   * @brief Rectangle conflict: `c1` and `c2` are barriers on opposite edges
+   * of the rectangle, see rectangle_reasoning.hpp.
+   */
+  static Conflict Rectangle(int a1, int a2, int t, std::vector<Constraint> c1,
+                            std::vector<Constraint> c2);
 };
 
 /**
@@ -112,6 +126,14 @@ bool operator<(const Conflict &lhs, const Conflict &rhs);
                                                         const Path &path2,
                                                         int agent1,
                                                         int agent2);
+
+/**
+ * @brief Finds every collision between two paths, ordered by timestep.
+ * @return All conflicts between `agent1` and `agent2`.
+ */
+[[nodiscard]] std::vector<Conflict> FindConflicts(const Path &path1,
+                                                  const Path &path2,
+                                                  int agent1, int agent2);
 
 /**
  * @brief Finds the earliest collision in a solution (timestep-outermost).

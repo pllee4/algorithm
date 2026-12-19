@@ -80,6 +80,7 @@ void SpaceTimeAstar::Reset() {
   if (map_storage_) map_storage_->Reset();
   constraints_.clear();
   max_timestep_ = kNoTimestepLimit;
+  cat_ = nullptr;
   start_and_end_set_ = false;
   heuristic_.clear();
   ClearSearch();
@@ -100,6 +101,12 @@ void SpaceTimeAstar::SetMaxTimestep(const int max_timestep) {
   ClearSearch();
 }
 
+void SpaceTimeAstar::SetConflictAvoidanceTable(
+    const ConflictAvoidanceTable *cat) {
+  cat_ = cat;
+  ClearSearch();
+}
+
 std::optional<std::vector<State>>
 SpaceTimeAstar::StepOverSpaceTimePathFinding() {
   if (!start_and_end_set_) return std::nullopt;
@@ -109,6 +116,9 @@ SpaceTimeAstar::StepOverSpaceTimePathFinding() {
   const auto cur = open_.top().node;
   open_.pop();
   const auto node = nodes_.at(cur);  // copy: nodes_ may reallocate below
+  // a better duplicate of this state was expanded first
+  if (!closed_.insert(Key(node.loc, node.t)).second)
+    return std::vector<State>{};
 
   if (node.loc == dest_ && (node.t >= constraint_table_->GetHoldingTime())) {
     goal_node_ = cur;
@@ -136,13 +146,20 @@ SpaceTimeAstar::StepOverSpaceTimePathFinding() {
     if (next_t + heuristic > max_timestep_) continue;  // cannot finish in time
     if (next_t + heuristic > max_length) continue;
 
-    // skip visited
-    if (!generated_.insert(State{next, next_t}).second)
-      continue;  // g == t, so never re-open
+    const auto conflicts =
+        node.conflicts + (cat_ ? cat_->NumConflicts(node.loc, next, next_t) : 0);
+    // only generate a state again if it is reached sooner (possible once
+    // time is frozen) or, as soon, with fewer collisions
+    const auto [it, inserted] = generated_.try_emplace(
+        Key(next, next_t), std::make_pair(next_t, conflicts));
+    if (!inserted) {
+      if (std::make_pair(next_t, conflicts) >= it->second) continue;
+      it->second = {next_t, conflicts};
+    }
 
-    nodes_.push_back(Node{next, next_t, cur});
+    nodes_.push_back(Node{next, next_t, cur, conflicts});
     const auto node_idx = static_cast<int>(nodes_.size()) - 1;
-    open_.push(OpenEntry{next_t + heuristic, next_t, node_idx});
+    open_.push(OpenEntry{next_t + heuristic, conflicts, next_t, node_idx});
     new_states.push_back(State{next, next_t});
   }
   return new_states;
@@ -152,6 +169,7 @@ void SpaceTimeAstar::ClearSearch() {
   constraint_table_.reset();
   nodes_.clear();
   generated_.clear();
+  closed_.clear();
   open_ = std::priority_queue<OpenEntry>{};
   goal_node_ = -1;
 }
@@ -159,15 +177,16 @@ void SpaceTimeAstar::ClearSearch() {
 void SpaceTimeAstar::BeginSearch() {
   if (heuristic_.empty()) heuristic_ = BackwardBfs();
   constraint_table_ = ConstraintTable{constraints_, dest_, agent_};
+  static_after_ = constraint_table_->GetLatestConstraint() + 1;
 
   if (constraint_table_->MinLength() > constraint_table_->MaxLength())
     return;
 
   const auto start_heuristic = Heuristic(start_);
   if (start_heuristic == kInf) return;  // goal unreachable: nothing to do
-  nodes_.push_back(Node{start_, 0, -1});
-  generated_.insert(State{start_, 0});
-  open_.push(OpenEntry{start_heuristic, 0, 0});
+  nodes_.push_back(Node{start_, 0, -1, 0});
+  generated_.emplace(Key(start_, 0), std::make_pair(0, 0));
+  open_.push(OpenEntry{start_heuristic, 0, 0, 0});
 }
 
 std::vector<std::vector<int>> SpaceTimeAstar::BackwardBfs() const {
@@ -206,6 +225,10 @@ std::vector<Coordinate> SpaceTimeAstar::GetNeighbours(
     if (IsFree(new_coordinate)) neighbours.push_back(new_coordinate);
   }
   return neighbours;
+}
+
+State SpaceTimeAstar::Key(const Coordinate &loc, int t) const {
+  return State{loc, std::min(t, static_after_)};
 }
 
 int SpaceTimeAstar::Heuristic(const Coordinate &c) const {
